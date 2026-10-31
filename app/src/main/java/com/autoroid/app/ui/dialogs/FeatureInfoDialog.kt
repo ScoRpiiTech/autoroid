@@ -69,13 +69,13 @@ enum class FeatureHelpType(
         whyNeeded = "Android blocks standard apps from modifying accessibility settings, switching SIM data lines, or injecting screen taps without user intervention.",
         steps = listOf(
             "If your device is Rooted: Grant Superuser (KernelSU, APatch, or Magisk) when prompted.",
-            "If NOT Rooted: Install the free 'Shizuku' app from GitHub or Play Store.",
-            "Enable Wireless Debugging in Android Developer Options and start Shizuku.",
-            "Tap 'Connect Shizuku / Request Privilege' in Autoroid to authorize the binder bridge."
+            "If NOT Rooted (Shizuku method): Install Shizuku, pair via Wireless Debugging, and start the daemon.",
+            "Shizuku-Free ADB Setup (Android 15-17): Run once via PC: adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS",
+            "Direct ADB grant enables Bank Mode and Touch Coordinates permanently across reboots without needing Shizuku!"
         ),
         tips = listOf(
-            "Without Root or Shizuku, tapping buttons will fail because Android blocks the system commands.",
-            "Once Shizuku is authorized, it remains connected until your phone restarts."
+            "Without Root or Shizuku, screen macro taps and IMS patching require elevated shell access.",
+            "WRITE_SECURE_SETTINGS granted via PC survives device restarts forever."
         )
     ),
     BANK_MODE(

@@ -41,6 +41,13 @@ class WorkflowTriggerManager(
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     checkAndExecute { it is WorkflowTrigger.ScreenUnlocked }
+                    scope.launch {
+                        try {
+                            com.autoroid.app.AutoroidApp.instance.appFreezerManager.onScreenUnlocked()
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "Screen unlocked auto-unfreeze note: ${t.message}")
+                        }
+                    }
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     checkAndExecute { it is WorkflowTrigger.ScreenOff }

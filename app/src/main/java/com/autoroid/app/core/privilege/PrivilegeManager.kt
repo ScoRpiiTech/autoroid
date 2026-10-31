@@ -1,6 +1,8 @@
 package com.autoroid.app.core.privilege
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,17 @@ class PrivilegeManager(private val context: Context) {
     private val _activeEngine = MutableStateFlow<PrivilegeEngine?>(null)
     val activeEngine: StateFlow<PrivilegeEngine?> = _activeEngine.asStateFlow()
 
+    /**
+     * Returns true when the app holds WRITE_SECURE_SETTINGS — granted once via:
+     *   adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS
+     * This persists forever in /data/system/packages.xml and survives reboots.
+     * At this privilege level, Bank Mode and Pointer Location work directly via
+     * ContentResolver without any Shizuku or root shell.
+     */
+    fun hasDirectSettingsAccess(): Boolean =
+        context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+                PackageManager.PERMISSION_GRANTED
+
     suspend fun refresh(): PrivilegeLevel = mutex.withLock {
         // Priority 1: Check Root (KernelSU / Magisk / APatch)
         if (rootEngine.isAvailable()) {
@@ -32,6 +45,16 @@ class PrivilegeManager(private val context: Context) {
             _activeEngine.value = shizukuEngine
             _currentLevel.value = PrivilegeLevel.SHIZUKU
             return@withLock PrivilegeLevel.SHIZUKU
+        }
+
+        // Priority 3: Direct ADB grant — WRITE_SECURE_SETTINGS was granted once via PC.
+        // No shell engine needed for Settings-based features; engine stays null so that
+        // shell-dependent features (IMS instrumentation, workflow taps, pm suspend) still
+        // correctly report "no engine" rather than silently failing.
+        if (hasDirectSettingsAccess()) {
+            _activeEngine.value = null   // No shell engine — Settings API used directly
+            _currentLevel.value = PrivilegeLevel.ADB
+            return@withLock PrivilegeLevel.ADB
         }
 
         _activeEngine.value = null

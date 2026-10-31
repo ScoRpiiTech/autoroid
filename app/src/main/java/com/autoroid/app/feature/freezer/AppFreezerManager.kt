@@ -113,6 +113,21 @@ class AppFreezerManager(
         refreshApps()
     }
 
+    suspend fun onScreenUnlocked() = withContext(Dispatchers.IO) {
+        val targets = repository.autoFreezePackages.value
+        if (targets.isEmpty()) return@withContext
+
+        Log.i(TAG, "Screen unlocked detected: auto-unfreezing ${targets.size} packages.")
+        targets.forEach { pkg ->
+            try {
+                privilegeManager.executeElevated("pm unsuspend $pkg")
+            } catch (e: Exception) {
+                Log.w(TAG, "Auto-unfreeze failed for $pkg: ${e.message}")
+            }
+        }
+        refreshApps()
+    }
+
     suspend fun launchApp(packageName: String) = withContext(Dispatchers.Main) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm.isPackageSuspended(packageName)) {
             unfreezeApp(packageName)

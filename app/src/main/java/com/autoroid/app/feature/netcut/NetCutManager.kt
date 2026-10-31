@@ -89,11 +89,22 @@ class NetCutManager(
 
     private suspend fun applyIptablesRule(uid: Int, blocked: Boolean): Boolean {
         return if (blocked) {
+            // Remove prior rule if already present so duplicates don't accumulate in iptables chain
+            privilegeManager.executeElevated("iptables -D OUTPUT -m owner --uid-owner $uid -j DROP")
+            privilegeManager.executeElevated("ip6tables -D OUTPUT -m owner --uid-owner $uid -j DROP")
             privilegeManager.executeElevated("iptables -I OUTPUT -m owner --uid-owner $uid -j DROP")
             privilegeManager.executeElevated("ip6tables -I OUTPUT -m owner --uid-owner $uid -j DROP").isSuccess
         } else {
-            privilegeManager.executeElevated("iptables -D OUTPUT -m owner --uid-owner $uid -j DROP")
-            privilegeManager.executeElevated("ip6tables -D OUTPUT -m owner --uid-owner $uid -j DROP").isSuccess
+            // Delete all potential duplicate instances cleanly
+            var count = 0
+            while (privilegeManager.executeElevated("iptables -D OUTPUT -m owner --uid-owner $uid -j DROP").isSuccess && count < 10) {
+                count++
+            }
+            var count6 = 0
+            while (privilegeManager.executeElevated("ip6tables -D OUTPUT -m owner --uid-owner $uid -j DROP").isSuccess && count6 < 10) {
+                count6++
+            }
+            true
         }
     }
 

@@ -21,7 +21,10 @@ class BankModeTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        updateTileState()
+        serviceScope.launch {
+            accessibilityController.refreshState()
+            updateTileState()
+        }
     }
 
     override fun onClick() {

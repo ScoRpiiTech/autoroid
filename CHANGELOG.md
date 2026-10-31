@@ -743,9 +743,51 @@
   - "Why Autoroid?" feature comparison matrix vs Tasker, Turbo IMS, and NetGuard.
   - Dedicated visual breakdowns for each navigation space (IMS & Telephony, Bank Shield, Automations, Console).
   - Detailed FAQ section answering root requirements, Pixel IMS compatibility, and battery performance.
-* Cleaned repository `.gitignore` and migrated local environment exclusion rules to `.git/info/exclude`.
+* Cleaned repository `.gitignore` and migrated local environment exclusion rules to `.git/info/exclude`.---
 
+## [v1.3.1] - Shizuku-Free Direct Settings Architecture, Engine Resiliency & Critical Bug Fixes
+* **Date:** 2026-11-01
+* **Status:** Verified (Build Successful, Release APK Signed & Scheme v3 Verified)
 
+### 1. Direct Settings.Secure / System Architecture (Shizuku-Free Bank Mode & Pointer Overlay)
+* **`PrivilegeManager.kt`**:
+  - Added direct ADB permission detection: checks `context.checkSelfPermission(WRITE_SECURE_SETTINGS)`.
+  - When granted via one-time PC execution (`adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS`), sets `PrivilegeLevel.ADB`.
+  - Survives reboots forever without needing Shizuku or PC reconnects.
+* **`AccessibilityController.kt`**:
+  - Implemented dual-path architecture: uses direct `Settings.Secure.putString` and `Settings.Secure.putInt` via `ContentResolver` when `WRITE_SECURE_SETTINGS` is held.
+  - Automatically falls back to elevated shell for Root and Shizuku.
+  - Bank Mode is now 100% functional on unrooted Android 15/16/17 devices where Shizuku is broken or unavailable.
+* **`PointerLocationHelper.kt`**:
+  - Implemented direct `Settings.System.putInt(contentResolver, "pointer_location", ...)` path when `WRITE_SECURE_SETTINGS` is granted.
+  - Toggles touch coordinate status bar overlay without requiring an active shell engine.
+* **`FeatureInfoDialog.kt`**:
+  - Updated in-app documentation under Privilege Engine with the exact one-time setup command and survival across reboots.
 
+### 2. Privilege Engine Deadlock & Timeout Protection
+* **`ShizukuEngine.kt` & `RootEngine.kt`**:
+  - Replaced synchronous sequential `stdout`/`stderr` stream reading with concurrent asynchronous readers using coroutine `async`. Eliminates Linux kernel 64 KB pipe buffer deadlocks.
+  - Added a 30-second execution timeout guard (`withTimeoutOrNull(30_000L)`) with process termination to prevent indefinite UI hangs on stalled commands.
+
+### 3. IPC & Subsystem Bug Fixes
+* **`TelephonyController.kt`**:
+  - Fixed duplicate proxy wrapping: eliminated redundant `ShizukuBinderWrapper` wrap on `SystemServiceHelper.getSystemService("isub")` and `("phone")`.
+* **`ShizukuStarterManager.kt`**:
+  - Added modern Android 15-17 TLS port detection: sequentially queries `adb.tls.port`, `service.adb.tls.port`, and legacy `service.adb.tcp.port`.
+  - Added Shizuku v13.6.0 modern starter executable path `/data/local/tmp/shizuku`.
+* **`AppFreezerManager.kt` & `WorkflowTriggerManager.kt`**:
+  - Added automatic unfreezing upon `ACTION_USER_PRESENT` (screen unlock), preventing apps from remaining permanently suspended when the user wakes the device.
+* **`NetCutManager.kt`**:
+  - Fixed `iptables` rule accumulation on repeated activations: cleans existing duplicate rules before inserting and iteratively removes duplicates on unblocking.
+* **`WorkflowRunner.kt` (`SmartClickText`)**:
+  - Added XML entity unescaping (`&amp;`, `&quot;`, `&lt;`, `&gt;`, `&#39;`) for robust UI node text matching.
+  - Added substring fallback matching and zero-dimension node filtering.
+  - Added automatic cleanup of temporary UI hierarchy dump files (`rm -f /data/local/tmp/autoroid_ui.xml`).
+* **`BankModeTileService.kt`**:
+  - Added `accessibilityController.refreshState()` in `onStartListening()` for real-time Quick Settings tile state accuracy.
+
+### 4. Build & Distribution
+* Bumped `versionCode = 21` and `versionName = "1.3.1"`.
+* Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
 
 

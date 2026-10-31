@@ -32,6 +32,24 @@ class ShizukuStarterManager(
         }
     }
 
+    private suspend fun getProp(prop: String): String {
+        // Try via privilegeManager if active engine exists
+        val elevated = try {
+            privilegeManager.executeElevated("getprop $prop").stdout.trim()
+        } catch (e: Exception) { "" }
+        if (elevated.isNotBlank()) return elevated
+
+        // Fall back to standard unprivileged process exec
+        return try {
+            val process = Runtime.getRuntime().exec(arrayOf("getprop", prop))
+            val out = process.inputStream.bufferedReader().readText().trim()
+            process.waitFor()
+            out
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
     suspend fun refreshStatus() = withContext(Dispatchers.IO) {
         val running = try {
             Shizuku.pingBinder()
@@ -40,11 +58,23 @@ class ShizukuStarterManager(
         }
         _isRunning.value = running
 
-        // Check wireless ADB port
+        // Check wireless ADB port across modern TLS and legacy TCP system properties
         try {
-            val portStr = privilegeManager.executeElevated("getprop service.adb.tcp.port").stdout.trim()
-            val port = portStr.toIntOrNull()
-            _wirelessAdbPort.value = if (port != null && port > 0) port else null
+            val candidateProps = listOf(
+                "adb.tls.port",
+                "service.adb.tls.port",
+                "service.adb.tcp.port"
+            )
+            var resolvedPort: Int? = null
+            for (prop in candidateProps) {
+                val portStr = getProp(prop)
+                val port = portStr.toIntOrNull()
+                if (port != null && port > 0) {
+                    resolvedPort = port
+                    break
+                }
+            }
+            _wirelessAdbPort.value = resolvedPort
         } catch (e: Exception) {
             _wirelessAdbPort.value = null
         }
@@ -53,8 +83,10 @@ class ShizukuStarterManager(
     suspend fun startShizuku(): Boolean = withContext(Dispatchers.IO) {
         Log.i(TAG, "Attempting to start Shizuku daemon...")
 
-        // Method 1: If Root is available, execute Shizuku's starter script directly
+        // Method 1: Execute Shizuku starter binary across modern Android 16/17 and legacy paths
         val starterPaths = listOf(
+            "/data/local/tmp/shizuku",
+            "sh /data/local/tmp/shizuku",
             "/data/user_de/0/moe.shizuku.privileged.api/bin/shizuku_starter",
             "/data/user/0/moe.shizuku.privileged.api/bin/shizuku_starter",
             "sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh",

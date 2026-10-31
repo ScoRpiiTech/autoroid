@@ -54,10 +54,10 @@ Whenever a version tag (`v*`) is pushed:
 ### A. Privilege Engine (`app/src/main/java/com/autoroid/app/core/privilege`)
 * **`PrivilegeLevel`**: Enum (`ROOT`, `SHIZUKU`, `ADB`, `NONE`).
 * **`PrivilegeEngine`**: Interface defining `suspend fun execute(command: String): CommandResult` and `suspend fun isAvailable(): Boolean`.
-* **`RootEngine`**: Executes commands as `su -c ...` (UID 0) across Magisk, KernelSU, and APatch.
-* **`ShizukuEngine`**: Executes shell commands with UID 2000 ADB privileges using direct AIDL `IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess(...)` with `ParcelFileDescriptor` streaming.
+* **`RootEngine`**: Executes commands as `su -c ...` (UID 0) across Magisk, KernelSU, and APatch. Employs concurrent async stream reading and 30s timeout guards to prevent pipe deadlocks.
+* **`ShizukuEngine`**: Executes shell commands with UID 2000 ADB privileges using direct AIDL `IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess(...)` with concurrent `ParcelFileDescriptor` streaming and 30s execution timeouts.
 * **`ShizukuProvider`**: Custom provider subclassing `rikka.shizuku.ShizukuProvider`, automatically exempting hidden APIs via `HiddenApiBypass.addHiddenApiExemptions("")` on process bootstrap before `Application.onCreate()`.
-* **`PrivilegeManager`**: Dynamic resolution. Automatically checks Root first, falls back to Shizuku, handles runtime disconnects, and coordinates fallback execution.
+* **`PrivilegeManager`**: Dynamic resolution. Automatically checks Root first, falls back to Shizuku, detects direct `WRITE_SECURE_SETTINGS` permission grants (`PrivilegeLevel.ADB`), handles runtime disconnects, and coordinates fallback execution.
 
 ### B. Native Core (`app/src/main/cpp` & `app/src/main/java/com/autoroid/app/core/native`)
 * **`native_engine.cpp`**: Compiled for `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`.
@@ -71,8 +71,11 @@ Whenever a version tag (`v*`) is pushed:
 1. **Bank Mode (`feature/accessibility/AccessibilityController.kt`)**:
    - **Problem:** Banking apps detect running accessibility services and block logins.
    - **Engaged State Machine:** Distinguishes between "All Clear" (0 services enabled, already safe), "Vulnerable" (running services detected), and "Protected" (services paused by Autoroid).
-   - **Solution:** When engaged, snapshots current `enabled_accessibility_services` to private preferences, writes `""` to `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES`, and sets `accessibility_enabled 0`.
+   - **Dual-Path Solution:**
+     - *Direct API (Shizuku-Free):* If `WRITE_SECURE_SETTINGS` is held (granted once via `adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS`), writes directly via `ContentResolver` to `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` and `accessibility_enabled`. Survives reboots permanently!
+     - *Elevated Shell:* Falls back to `settings put secure ...` via Root or Shizuku when available.
    - **Restoration:** One-tap restore rewires the exact list of previous services back into Android settings and sets `accessibility_enabled 1`.
+   - **Quick Settings Tile (`BankModeTileService.kt`):** Dynamic tile updated on `onStartListening` with live state refresh.
 2. **Dual-SIM Data Switcher (`feature/telephony/TelephonyController.kt`)**:
    - Supports Physical SIM + Physical SIM, and Physical SIM + **eSIM** (`info.isEmbedded`).
    - Resolves active data SIM via `SubscriptionManager.getDefaultDataSubscriptionId()`, `Settings.Global.multi_sim_data_call`, and elevated `dumpsys telephony.registry`.

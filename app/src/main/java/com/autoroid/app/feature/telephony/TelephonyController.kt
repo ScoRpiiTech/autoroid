@@ -257,11 +257,11 @@ class TelephonyController(
         try {
             if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                 ensureHiddenApiExempted()
+                // SystemServiceHelper.getSystemService already returns a ShizukuBinderWrapper
                 val binder = SystemServiceHelper.getSystemService("isub")
                 if (binder != null) {
-                    val wrapped = ShizukuBinderWrapper(binder)
                     val stubClass = Class.forName("com.android.internal.telephony.ISub\$Stub")
-                    val iSub = stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, wrapped)
+                    val iSub = stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
                     val setMethod = Class.forName("com.android.internal.telephony.ISub")
                         .getMethod("setDefaultDataSubId", Int::class.javaPrimitiveType)
                     setMethod.invoke(iSub, targetSubId)
@@ -271,9 +271,8 @@ class TelephonyController(
                 // Also ensure user mobile data is enabled for this subId
                 val phoneBinder = SystemServiceHelper.getSystemService("phone")
                 if (phoneBinder != null) {
-                    val wrappedPhone = ShizukuBinderWrapper(phoneBinder)
                     val phoneStub = Class.forName("com.android.internal.telephony.ITelephony\$Stub")
-                    val iPhone = phoneStub.getMethod("asInterface", IBinder::class.java).invoke(null, wrappedPhone)
+                    val iPhone = phoneStub.getMethod("asInterface", IBinder::class.java).invoke(null, phoneBinder)
                     val iTelephonyClass = Class.forName("com.android.internal.telephony.ITelephony")
                     try {
                         val setData = iTelephonyClass.getMethod(

@@ -112,50 +112,85 @@ class WorkflowRunner(
         return res.isSuccess
     }
 
+    private fun unescapeXml(text: String): String {
+        return text.replace("&quot;", "\"")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&apos;", "'")
+            .replace("&#39;", "'")
+    }
+
     private suspend fun smartClickText(targetText: String): Boolean {
         val tmpDumpPath = "/data/local/tmp/autoroid_ui.xml"
-        // 1. Dump UI hierarchy
-        val dumpRes = privilegeManager.executeElevated("uiautomator dump $tmpDumpPath")
-        if (!dumpRes.isSuccess && !dumpRes.stdout.contains("UI hierchary dumped")) {
-            // Some devices write to /sdcard/window_dump.xml
-            privilegeManager.executeElevated("uiautomator dump /sdcard/window_dump.xml")
-        }
+        try {
+            // 1. Dump UI hierarchy
+            val dumpRes = privilegeManager.executeElevated("uiautomator dump $tmpDumpPath")
+            if (!dumpRes.isSuccess && !dumpRes.stdout.contains("UI hierchary dumped")) {
+                privilegeManager.executeElevated("uiautomator dump /sdcard/window_dump.xml")
+            }
 
-        // 2. Read dumped XML
-        var xmlRes = privilegeManager.executeElevated("cat $tmpDumpPath")
-        if (!xmlRes.isSuccess || xmlRes.stdout.isBlank()) {
-            xmlRes = privilegeManager.executeElevated("cat /sdcard/window_dump.xml")
-        }
+            // 2. Read dumped XML
+            var xmlRes = privilegeManager.executeElevated("cat $tmpDumpPath")
+            if (!xmlRes.isSuccess || xmlRes.stdout.isBlank()) {
+                xmlRes = privilegeManager.executeElevated("cat /sdcard/window_dump.xml")
+            }
 
-        val xml = xmlRes.stdout
-        if (xml.isBlank()) {
-            return false
-        }
+            val xml = xmlRes.stdout
+            if (xml.isBlank()) {
+                return false
+            }
 
-        // 3. Search for node with matching text or content-desc
-        // Pattern: <node ... text="..." ... bounds="[x1,y1][x2,y2]"
-        val nodePattern = Pattern.compile("<node[^>]+bounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"[^>]*>")
-        val matcher = nodePattern.matcher(xml)
+            // 3. Search for node with matching text or content-desc
+            // Pattern matches bounds attribute anywhere in the node tag
+            val nodePattern = Pattern.compile("<node[^>]*?bounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"[^>]*?>")
+            val matcher = nodePattern.matcher(xml)
 
-        while (matcher.find()) {
-            val nodeSnippet = matcher.group(0) ?: continue
-            val hasText = nodeSnippet.contains("text=\"$targetText\"", ignoreCase = true) ||
-                    nodeSnippet.contains("content-desc=\"$targetText\"", ignoreCase = true)
+            var fallbackMatch: Pair<Int, Int>? = null
 
-            if (hasText) {
+            while (matcher.find()) {
+                val nodeSnippet = matcher.group(0) ?: continue
+                val textAttrMatch = Regex("""\btext="([^"]*)"""").find(nodeSnippet)?.groupValues?.get(1)?.let { unescapeXml(it) } ?: ""
+                val descAttrMatch = Regex("""\bcontent-desc="([^"]*)"""").find(nodeSnippet)?.groupValues?.get(1)?.let { unescapeXml(it) } ?: ""
+
                 val x1 = matcher.group(1)?.toIntOrNull() ?: continue
                 val y1 = matcher.group(2)?.toIntOrNull() ?: continue
                 val x2 = matcher.group(3)?.toIntOrNull() ?: continue
                 val y2 = matcher.group(4)?.toIntOrNull() ?: continue
 
+                // Check for zero-dimension invisible nodes
+                if (x2 <= x1 || y2 <= y1) continue
+
                 val centerX = (x1 + x2) / 2
                 val centerY = (y1 + y2) / 2
 
-                val tapRes = privilegeManager.executeElevated("input tap $centerX $centerY")
+                // Exact match (highest priority)
+                val isExact = textAttrMatch.equals(targetText, ignoreCase = true) ||
+                        descAttrMatch.equals(targetText, ignoreCase = true)
+                if (isExact) {
+                    val tapRes = privilegeManager.executeElevated("input tap $centerX $centerY")
+                    return tapRes.isSuccess
+                }
+
+                // Substring containment match (fallback)
+                if (fallbackMatch == null) {
+                    val isSubstring = textAttrMatch.contains(targetText, ignoreCase = true) ||
+                            descAttrMatch.contains(targetText, ignoreCase = true)
+                    if (isSubstring) {
+                        fallbackMatch = Pair(centerX, centerY)
+                    }
+                }
+            }
+
+            if (fallbackMatch != null) {
+                val tapRes = privilegeManager.executeElevated("input tap ${fallbackMatch.first} ${fallbackMatch.second}")
                 return tapRes.isSuccess
             }
-        }
 
-        return false
+            return false
+        } finally {
+            // Clean up temporary UI dump files to prevent cluttering storage
+            privilegeManager.executeElevated("rm -f $tmpDumpPath /sdcard/window_dump.xml")
+        }
     }
 }

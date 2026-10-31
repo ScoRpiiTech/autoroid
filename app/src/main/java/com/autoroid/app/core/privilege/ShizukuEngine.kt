@@ -3,7 +3,9 @@ package com.autoroid.app.core.privilege
 import android.content.pm.PackageManager
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
 
@@ -42,9 +44,28 @@ class ShizukuEngine : PrivilegeEngine {
                 null
             )
 
-            val stdout = ParcelFileDescriptor.AutoCloseInputStream(remoteProcess.inputStream).bufferedReader().use { it.readText() }.trim()
-            val stderr = ParcelFileDescriptor.AutoCloseInputStream(remoteProcess.errorStream).bufferedReader().use { it.readText() }.trim()
-            val exitCode = remoteProcess.waitFor()
+            // Read stdout and stderr concurrently to prevent pipe buffer deadlocks
+            val stdoutDeferred = async(Dispatchers.IO) {
+                try {
+                    ParcelFileDescriptor.AutoCloseInputStream(remoteProcess.inputStream).bufferedReader().use { it.readText() }.trim()
+                } catch (e: Exception) { "" }
+            }
+            val stderrDeferred = async(Dispatchers.IO) {
+                try {
+                    ParcelFileDescriptor.AutoCloseInputStream(remoteProcess.errorStream).bufferedReader().use { it.readText() }.trim()
+                } catch (e: Exception) { "" }
+            }
+
+            // Cap execution wait at 30 seconds to prevent indefinite UI hangs
+            val exitCode = withTimeoutOrNull(30_000L) {
+                remoteProcess.waitFor()
+            } ?: run {
+                remoteProcess.destroy()
+                return@withContext CommandResult(-1, "", "Command timed out after 30 seconds: $command")
+            }
+
+            val stdout = stdoutDeferred.await()
+            val stderr = stderrDeferred.await()
 
             CommandResult(exitCode, stdout, stderr)
         } catch (e: Throwable) {

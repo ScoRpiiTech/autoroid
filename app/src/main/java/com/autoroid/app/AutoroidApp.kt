@@ -103,7 +103,7 @@ class AutoroidApp : Application() {
 
         shizukuStarterManager = com.autoroid.app.feature.shizuku.ShizukuStarterManager(this, privilegeManager)
 
-        pointerLocationHelper = com.autoroid.app.feature.workflow.runner.PointerLocationHelper(privilegeManager)
+        pointerLocationHelper = com.autoroid.app.feature.workflow.runner.PointerLocationHelper(this, privilegeManager)
         updateManager = com.autoroid.app.feature.update.UpdateManager(this, privilegeManager)
 
         // Initialize state asynchronously with robust error boundaries
