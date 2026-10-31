@@ -774,7 +774,8 @@
   - Fixed duplicate proxy wrapping: eliminated redundant `ShizukuBinderWrapper` wrap on `SystemServiceHelper.getSystemService("isub")` and `("phone")`.
 * **`ShizukuStarterManager.kt`**:
   - Added modern Android 15-17 TLS port detection: sequentially queries `adb.tls.port`, `service.adb.tls.port`, and legacy `service.adb.tcp.port`.
-  - Added Shizuku v13.6.0 modern starter executable path `/data/local/tmp/shizuku`.
+  - Added dynamic Shizuku v13.6.0 native starter binary resolution (`${appInfo.nativeLibraryDir}/libshizuku.so`), allowing 1-tap daemon startup on Android 16/17 without needing a legacy `/sdcard/.../start.sh` script.
+  - Added modern starter executable path `/data/local/tmp/shizuku`.
 * **`AppFreezerManager.kt` & `WorkflowTriggerManager.kt`**:
   - Added automatic unfreezing upon `ACTION_USER_PRESENT` (screen unlock), preventing apps from remaining permanently suspended when the user wakes the device.
 * **`NetCutManager.kt`**:

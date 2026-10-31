@@ -83,8 +83,17 @@ class ShizukuStarterManager(
     suspend fun startShizuku(): Boolean = withContext(Dispatchers.IO) {
         Log.i(TAG, "Attempting to start Shizuku daemon...")
 
+        // Dynamically locate the Shizuku native starter binary from its installed package library dir
+        val nativeLibStarter = try {
+            val appInfo = context.packageManager.getApplicationInfo(SHIZUKU_PACKAGE, 0)
+            "${appInfo.nativeLibraryDir}/libshizuku.so"
+        } catch (e: Exception) {
+            null
+        }
+
         // Method 1: Execute Shizuku starter binary across modern Android 16/17 and legacy paths
-        val starterPaths = listOf(
+        val starterPaths = listOfNotNull(
+            nativeLibStarter,
             "/data/local/tmp/shizuku",
             "sh /data/local/tmp/shizuku",
             "/data/user_de/0/moe.shizuku.privileged.api/bin/shizuku_starter",
