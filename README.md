@@ -22,7 +22,7 @@
       <img src="https://img.shields.io/badge/Android-10%20to%2017-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android Versions" />
     </a>
     <a href="#">
-      <img src="https://img.shields.io/badge/Privilege-Root%20%7C%20Shizuku-EF4444?style=for-the-badge" alt="Privilege Modes" />
+      <img src="https://img.shields.io/badge/Privilege-Wireless%20ADB%20%7C%20Root%20%7C%20Shizuku-EF4444?style=for-the-badge" alt="Privilege Modes" />
     </a>
     <a href="#">
       <img src="https://img.shields.io/badge/Core-NDK%2027%20Native%20C%2B%2B17-6366F1?style=for-the-badge" alt="NDK C++" />
@@ -30,13 +30,13 @@
   </p>
 
   <p align="center">
-    <b>No brittle accessibility lag. No PC required. No battery-draining VPN tunnels.</b><br/>
-    Direct Linux kernel and elevated Android IPC power at your fingertips.
+    <b>No external Shizuku required. No brittle accessibility lag. No battery-draining VPN tunnels.</b><br/>
+    Built-in Wireless ADB (UID 2000), Direct Linux kernel, and elevated Android IPC power at your fingertips.
   </p>
 
   <p align="center">
     <a href="https://github.com/ScoRpiiTech/autoroid/releases/latest">
-      <img src="https://img.shields.io/badge/📥%20DOWNLOAD%20LATEST%20APK-v1.3.0%20(Release)-00E5FF?style=for-the-badge&labelColor=0D1117" height="38" alt="Download APK" />
+      <img src="https://img.shields.io/badge/📥%20DOWNLOAD%20LATEST%20APK-v1.4.1%20(Release)-00E5FF?style=for-the-badge&labelColor=0D1117" height="38" alt="Download APK" />
     </a>
   </p>
 
@@ -52,15 +52,15 @@ Traditional Android automation tools and tweak apps rely on outdated hacks: slow
 
 | Feature Comparison | **Autoroid** 🚀 | Tasker / MacroDroid | Turbo IMS / TensorIMS | NetGuard / VPN Firewalls |
 | :--- | :---: | :---: | :---: | :---: |
-| **Privilege Engine** | **Dual Root (UID 0) + Shizuku (UID 2000)** | Accessibility / Root | Shizuku / Root | VpnService |
+| **Privilege Engine** | **Built-in Wireless ADB (UID 2000) + Root (UID 0) + Shizuku + Direct ADB** | Accessibility / Root | Shizuku / Root | VpnService |
 | **Execution Speed** | **Sub-millisecond Native C++17** | Interpreted Script | Java/Kotlin | User-space Proxy |
-| **Google Pixel IMS & VoLTE Unlocking** | ✅ **Full 16-Flag Engine** | ❌ None | ✅ IMS Only | ❌ None |
+| **Google Pixel IMS & VoLTE Unlocking** | ✅ **Full 16-Flag Engine (Shizuku-Free)** | ❌ None | ✅ IMS Only | ❌ None |
 | **Per-App Internet Blocker (Firewall)** | ✅ **VPN-Free (Kernel `iptables`)** | ❌ None | ❌ None | ⚠️ Battery-heavy local VPN |
-| **Bank App Detection Bypass (Bank Mode)** | ✅ **1-Tap Stealth Restore** | ❌ Gets detected | ❌ None | ❌ None |
+| **Bank App Detection Bypass (Bank Mode)** | ✅ **1-Tap Stealth Restore (Works without Wi-Fi)** | ❌ Gets detected | ❌ None | ❌ None |
 | **Autonomous Hardware Event Triggers** | ✅ **Charger, Lock, Battery, Wi-Fi** | ⚠️ Heavy battery draw | ❌ None | ❌ None |
 | **Background App Freezer & Auto-Sleep** | ✅ **`pm suspend` + `am force-stop`** | ⚠️ Partial | ❌ None | ❌ None |
 | **Off-Peak Night SIM Data Switcher** | ✅ **Exact Alarms + Midnight Rollover** | ⚠️ Complex setup | ❌ None | ❌ None |
-| **Shizuku Wireless ADB Auto-Starter** | ✅ **1-Tap Built-In Daemon Starter** | ❌ None | ❌ None | ❌ None |
+| **Wireless ADB Pairing & Bridge** | ✅ **Built-in TLS 1.3 + Notification Pairing** | ❌ None | ❌ None | ❌ None |
 | **License & Pricing** | **100% Free & Open Source (Apache 2.0)** | Paid / Freemium | Free / Open Source | Freemium / In-App |
 
 ---
@@ -133,12 +133,15 @@ Autoroid bypasses this entirely using **Two-Tier Privileged Instrumentation**:
 
 ---
 
-### 4. 💻 Console: Elevated Terminal & Shizuku Starter
-> **A dedicated power terminal and local Wireless ADB daemon starter.**
+### 4. 💻 Console: Built-in Wireless ADB, Terminal & Shizuku Starter
+> **On-device TLS 1.3 Wireless ADB client, UID-2000 Binder bridge, and elevated shell console.**
 
-* **⚡ Shizuku Wireless ADB Auto-Starter**:
-  * Automatically detects active Wireless Debugging ports (`adb.tls.port` / `service.adb.tls.port`).
-  * Launches the Shizuku server daemon in 1 tap without requiring a computer or second device.
+* **📡 Built-in Wireless ADB (No Shizuku App Required)**:
+  * **Live Notification Pairing (`RemoteInput`)**: Pair directly from your notification shade while keeping Android's pairing popup open in Settings—automatically discovers `_adb-tls-pairing._tcp` and `_adb-tls-connect._tcp` via local mDNS.
+  * **Persistent Pairing & Auto-Reconnect**: Stores an RSA keypair/X.509 certificate locally and automatically reconnects (`tryAutoConnect`) whenever Wireless Debugging is active—no re-pairing needed across sessions.
+  * **UID-2000 Binder Bridge**: Spawns a lightweight `app_process` Binder proxy (`AutoroidShellServer`) so Pixel IMS instrumentation, Dual-SIM switching, and privileged system calls work natively without Shizuku.
+* **⚡ Shizuku Wireless ADB Auto-Starter (Optional)**:
+  * Detects active Wireless Debugging ports and launches an existing Shizuku daemon (`libshizuku.so` / starter binary) if you prefer external Shizuku.
 * **💻 Elevated Shell Terminal**:
   * Run arbitrary shell commands with real-time streaming output.
   * Quick-access chips for device diagnostics: `id`, `getprop`, `dumpsys telephony.registry`, `ip link`, and `iptables -L`.
@@ -156,8 +159,8 @@ Autoroid bypasses this entirely using **Two-Tier Privileged Instrumentation**:
 ---
 
 ### 6. 🚀 In-App Self-Update System
-* Automatically checks GitHub Releases for new updates.
-* **Silent 1-Click Install**: Installs updates silently via Root (`pm install -r -d`) or Shizuku streaming (`cat > /data/local/tmp/...`), and automatically restarts the app without prompting you with system installer dialogs.
+* Automatically checks GitHub Releases for new updates (with rate-limit-free Atom feed fallback).
+* **Silent 1-Click Install**: Installs updates silently via Root (`pm install -r -d`), Built-in Wireless ADB (`pm install -r -d -S`), or Shizuku streaming (`cat > /data/local/tmp/...`), and automatically restarts the app without system installer dialogs.
 * Includes background notifications for new releases.
 
 ---
@@ -170,16 +173,27 @@ Grab the latest release APK directly from GitHub:
 
 ### 2. Choose Your Elevation Mode
 
-#### Option A: With Shizuku (No Root Required)
-1. Install and open [Shizuku](https://shizuku.moe/).
-2. Enable **Wireless Debugging** in Android Developer Options.
-3. Start Shizuku (or use Autoroid's built-in **Shizuku Starter** in the Console tab!).
-4. Open Autoroid and tap **Authorize** when prompted.
+#### Option A: Built-in Wireless ADB (Recommended — No Root & No Shizuku Required)
+1. Open Autoroid and go to the **Console** tab (or tap **CONNECT** on the IMS Patcher banner).
+2. Tap **Pair Code** → **NOTIFICATION PAIRING (RECOMMENDED)**.
+3. In Android **Developer Options**, turn ON **Wireless debugging** and tap **Pair device with pairing code**.
+4. Pull down the notification shade (leaving the Settings popup open), tap **Enter Pairing Code** in Autoroid's notification, enter the 6-digit code, and send.
+5. Autoroid pairs once, saves your RSA keys permanently, and auto-reconnects whenever Wireless Debugging is enabled.
 
 #### Option B: With Root (Magisk / KernelSU / APatch)
 1. Open Autoroid.
 2. Grant Superuser access when prompted.
 3. Enjoy 100% full kernel-level and system privileges instantly.
+
+#### Option C: Direct ADB Permission (Bank Mode & Pointer Location Offline / No Wi-Fi)
+```bash
+adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS
+```
+Survives reboots permanently without Wi-Fi, Wireless ADB, or Root for Bank Mode and Touch Coordinates.
+
+#### Option D: External Shizuku (Optional)
+1. Install and start [Shizuku](https://shizuku.moe/) (or use Autoroid's **Shizuku Auto-Starter** in the Console tab).
+2. Open Autoroid and tap **Authorize** when prompted.
 
 ---
 
@@ -223,13 +237,18 @@ keyPassword=your_password
 ## ❓ Frequently Asked Questions (FAQ)
 
 <details>
-<summary><b>Does Autoroid require Root?</b></summary>
-<p>No! Autoroid is fully functional with <b>Shizuku</b> (which only requires Wireless ADB). Carrier & IMS patching, Bank Mode, workflow macros, scheduled SIM switching, app freezing, and Shizuku starting all work over Shizuku without Root. Having Root simply unlocks additional Linux kernel capabilities like hardware <code>iptables</code> filtering.</p>
+<summary><b>Does Autoroid require Root or Shizuku?</b></summary>
+<p>No! Autoroid includes a <b>built-in Wireless ADB (TLS 1.3) client and UID-2000 Binder bridge</b>, so Carrier & IMS patching, Dual-SIM switching, workflows, app freezing, NetCut, and the elevated console all work on unrooted devices without installing Shizuku. External Shizuku and Root (Magisk/KernelSU/APatch) are also supported.</p>
+</details>
+
+<details>
+<summary><b>Will Wireless ADB and IMS configs stay saved?</b></summary>
+<p>Yes! Your RSA pairing keys and all per-SIM IMS configurations are saved permanently. You only need to pair once. Note that Android disables Wireless Debugging whenever Wi-Fi is turned off or after a reboot: IMS overrides already applied remain active on mobile data until a reboot, and once you reconnect to Wi-Fi and toggle Wireless Debugging on, Autoroid automatically reconnects without re-pairing.</p>
 </details>
 
 <details>
 <summary><b>Will the IMS Patcher work on my Google Pixel?</b></summary>
-<p>Yes! Autoroid features 100% parity with TensorIMS / Turbo IMS. It uses privileged instrumentation to bypass CVE-2025-48617 on Android 14, 15, and 16, restoring VoLTE, VoWiFi, and 5G VoNR in unsupported regions and on unsupported carriers.</p>
+<p>Yes! Autoroid features 100% parity with TensorIMS / Turbo IMS. It uses privileged instrumentation to bypass CVE-2025-48617 on Android 14, 15, 16, and 17, restoring VoLTE, VoWiFi, and 5G VoNR in unsupported regions and on unsupported carriers.</p>
 </details>
 
 <details>

@@ -25,7 +25,7 @@
 | **Native Toolchain** | C++17, Android NDK `27.0.12077973`, CMake `3.22.1` |
 | **Android Build** | Android Gradle Plugin `8.6.0`, Gradle `8.10` |
 | **UI Framework** | Jetpack Compose Material 3 Dark theme (Cyber Cyan `#00E5FF`, Neon Green `#2EE59D`) |
-| **Elevation Backends** | `rikka.shizuku:api:13.1.5`, `rikka.shizuku:provider:13.1.5`, Native/KernelSU/APatch/Magisk `su` |
+| **Elevation Backends** | Built-in Wireless ADB (`libadb-android:3.1.1` + `bcpkix-jdk15to18:1.81` + UID-2000 `AutoroidShellServer`), `rikka.shizuku:api/provider:13.1.5`, KernelSU/APatch/Magisk `su`, Direct `WRITE_SECURE_SETTINGS` |
 | **Signing** | Dynamic release signing via gitignored `keystore.properties` / CI secrets (`RELEASE_KEYSTORE_BASE64`) |
 
 ### Build Commands:
@@ -56,8 +56,9 @@ Whenever a version tag (`v*`) is pushed:
 * **`PrivilegeEngine`**: Interface defining `suspend fun execute(command: String): CommandResult` and `suspend fun isAvailable(): Boolean`.
 * **`RootEngine`**: Executes commands as `su -c ...` (UID 0) across Magisk, KernelSU, and APatch. Employs concurrent async stream reading and 30s timeout guards to prevent pipe deadlocks.
 * **`ShizukuEngine`**: Executes shell commands with UID 2000 ADB privileges using direct AIDL `IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess(...)` with concurrent `ParcelFileDescriptor` streaming and 30s execution timeouts.
-* **`AdbShellEngine` & `WirelessAdbManager`**: Built-in Android 11+ Wireless Debugging (TLS 1.3 + SPAKE2 pairing via `libadb-android`) with mDNS discovery (`_adb-tls-pairing._tcp`, `_adb-tls-connect._tcp`), auto-reconnect, and direct shell/APK stream execution without requiring the external Shizuku app.
+* **`AdbShellEngine`, `WirelessAdbManager`, `LocalAdbMdns` & `AdbPairingService`**: Built-in Android 11+ Wireless Debugging (TLS 1.3 + SPAKE2 pairing via `libadb-android`) with live `RemoteInput` notification pairing, `LocalAdbMdns` (`ServiceInfoCallback` + IPv4 preference), persistent RSA/X.509 keys, auto-reconnect on startup/resume (`tryAutoConnect`), and direct shell/APK stream execution without requiring the external Shizuku app.
 * **`AutoroidShellServer` & `PrivilegedBinder`**: Launches a lightweight UID-2000 Binder proxy daemon via `app_process`, attaches its `IBinder` through `AutoroidAdbBridgeProvider` (validated by UID and per-launch token), and transparently wraps system service binders (`AdbBinderWrapper` / `ShizukuBinderWrapper`) using `Parcel.appendFrom`.
+* **Persistence & Mobile Data Behavior**: RSA pairing keys (`autoroid_adb_private.der`, `autoroid_adb_cert.der`) and per-SIM IMS configs (`autoroid_ims_carrier_config`) persist permanently across reboots; applied in-memory `CarrierConfigLoader` overrides survive switching off Wi-Fi to mobile data, while Android OS stops `adbd` TLS whenever Wi-Fi is off or on reboot until Wireless Debugging is re-enabled on Wi-Fi.
 * **`ShizukuProvider`**: Custom provider subclassing `rikka.shizuku.ShizukuProvider`, automatically exempting hidden APIs via `HiddenApiBypass.addHiddenApiExemptions("")` on process bootstrap before `Application.onCreate()`.
 * **`PrivilegeManager`**: Dynamic resolution (`ROOT` $\to$ `SHIZUKU` $\to$ `WIRELESS_ADB` $\to$ `ADB` direct settings $\to$ `NONE`).
 

@@ -840,7 +840,10 @@
 * Replaced `libadb-android`'s `AdbMdns` with `LocalAdbMdns` supporting Android 14+ `NsdManager.ServiceInfoCallback` and serialized legacy `resolveService`, preferring local IPv4 addresses over IPv6 link-local.
 * Added automatic fallback across resolved Wi-Fi IPv4 and `127.0.0.1` during both pairing and TLS connection.
 
-### 3. Build & Distribution
+### 3. Documentation Updates
+* Updated `README.md` and `PROJECT_CONTEXT.md` with built-in Wireless ADB (TLS 1.3 + `RemoteInput` notification pairing), UID-2000 Binder bridge, persistence guarantees, and mobile data vs Wi-Fi behavior.
+
+### 4. Build & Distribution
 * Bumped `versionCode = 23` and `versionName = "1.4.1"`.
 * Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
 
