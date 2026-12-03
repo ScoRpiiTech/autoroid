@@ -3,8 +3,13 @@ package com.autoroid.app.core.privilege
 enum class PrivilegeLevel(val label: String) {
     ROOT("Root (UID 0)"),
     SHIZUKU("Shizuku (ADB UID 2000)"),
-    ADB("Direct ADB Shell"),
-    NONE("No Elevated Privileges")
+    WIRELESS_ADB("Wireless ADB (UID 2000)"),
+    ADB("ADB Settings Grant"),
+    NONE("No Elevated Privileges");
+
+    /** True when an active UID-0 or UID-2000 shell/Binder engine is available. */
+    val hasShellAccess: Boolean
+        get() = this == ROOT || this == SHIZUKU || this == WIRELESS_ADB
 }
 
 data class CommandResult(

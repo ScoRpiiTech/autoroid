@@ -791,4 +791,38 @@
 * Bumped `versionCode = 21` and `versionName = "1.3.1"`.
 * Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
 
+---
+
+## [v1.4.0] - Built-in Wireless ADB Client & UID-2000 Binder Bridge (Shizuku-Free IMS)
+* **Date:** 2026-12-04
+* **Status:** Verified (Build Successful, Release APK Signed & Scheme v3 Verified)
+
+### 1. Built-in Android 11+ Wireless ADB Client (`core/adb`)
+* **Eliminated External Shizuku Dependency:** Added native on-device Wireless Debugging over TLS 1.3 + SPAKE2 pairing using `libadb-android` (`3.1.1`) and BouncyCastle (`bcpkix-jdk15to18` `1.81`).
+* **`AutoroidAdbConnectionManager.kt`**: Generates and persists a 2048-bit RSA keypair and self-signed X.509v3 certificate in app-private storage.
+* **`WirelessAdbManager.kt`**:
+  - Live mDNS discovery (`_adb-tls-pairing._tcp` and `_adb-tls-connect._tcp`) via Android `NsdManager`.
+  - 6-digit pairing (`pairAndConnect`) and automatic TLS reconnection (`connect` / `tryAutoConnect`) at startup and resume.
+  - Direct ADB shell execution (`AdbShellEngine.kt`) and APK stream installation (`pm install -r -d -S`) for self-updates (`UpdateManager.kt`).
+
+### 2. UID-2000 Binder Bridge (`core/adb/bridge` & `PrivilegedBinder.kt`)
+* **`AutoroidShellServer.kt`**: Lightweight UID-2000 Binder proxy daemon launched via `app_process` over Wireless ADB, forwarding arbitrary Binder transactions via `Parcel.appendFrom()` (preserving embedded `IInstrumentationWatcher` and `IBinder` handles) and exiting cleanly via `linkToDeath`.
+* **`AutoroidAdbBridgeProvider.kt` & `AdbBinderBridge.kt`**: Token- and UID-validated (`SHELL_UID` / `ROOT_UID`) `ContentProvider` handshake delivering the UID-2000 server binder to Autoroid.
+* **`AdbBinderWrapper.kt` & `PrivilegedBinder.kt`**: Unified Binder abstraction seamlessly routing `ImsController`, `ImsModifier`, `BrokerInstrumentation`, `ImsResetter`, `ImsCapabilityReader`, `ShellPermissionDelegation`, and `TelephonyController` through either Shizuku OR Autoroid's built-in Wireless ADB bridge.
+
+### 3. `PrivilegeLevel.ADB` vs `PrivilegeLevel.WIRELESS_ADB` Fixes
+* **`PrivilegeLevel.kt` & `PrivilegeManager.kt`**: Separated `WIRELESS_ADB` (full UID-2000 shell + Binder IPC) from `ADB` (`WRITE_SECURE_SETTINGS` grant only) via `hasShellAccess`.
+* **`ImsCarrierPatcherCard.kt`**: Fixed warning banner visibility so `PrivilegeLevel.ADB` (settings-only) properly surfaces the Wireless ADB / Shizuku / Root requirement instead of hiding it.
+* **`ImsController.kt`**: Fixed `clearConfig()` to fail honestly when no elevated engine is available instead of returning `Result.success`, and gated `onBoot()` on `hasShellAccess` after attempting `tryAutoConnect()`.
+* **`MainViewModel.kt`**: Updated shell-dependent guards (`refreshAll`, `runWorkflow`, `toggleAlternateSim`, `switchToSubId`, `executeCustomCommand`) to check `hasShellAccess` rather than `!= PrivilegeLevel.NONE`.
+
+### 4. Pairing & Connection UI
+* **`WirelessAdbCard.kt` & `WirelessAdbPairingDialog`**: Added built-in Wireless ADB status card in Console tab and 6-digit pairing modal with live mDNS port detection, manual port overrides, and 1-tap Developer Options shortcut (accessible from both Console and the IMS Patcher banner).
+* **`FeatureInfoDialog.kt`**: Updated Privilege Engine guide to document built-in Wireless ADB alongside Root, Shizuku, and `WRITE_SECURE_SETTINGS`.
+
+### 5. Build & Distribution
+* Bumped `versionCode = 22` and `versionName = "1.4.0"`.
+* Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
+
+
 

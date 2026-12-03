@@ -5,19 +5,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
+import android.os.ServiceManager
 import android.provider.Settings
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import com.autoroid.app.core.privilege.CommandResult
 import com.autoroid.app.core.privilege.PrivilegeManager
+import com.autoroid.app.core.privilege.PrivilegedBinder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.lsposed.hiddenapibypass.HiddenApiBypass
-import rikka.shizuku.Shizuku
-import rikka.shizuku.ShizukuBinderWrapper
-import rikka.shizuku.SystemServiceHelper
 
 data class SimSlotInfo(
     val slotIndex: Int,
@@ -143,10 +142,10 @@ class TelephonyController(
             // Permission missing, try Shizuku IPC or elevated dumpsys
         }
 
-        // Method B: Query via Shizuku Binder IPC as com.android.shell (bypasses permission checks)
-        val shizukuSims = querySimsViaShizuku(currentActiveSubId)
-        if (shizukuSims.isNotEmpty()) {
-            _simSlots.value = shizukuSims
+        // Method B: Query via UID-2000 Binder IPC (Shizuku or Wireless ADB) as com.android.shell
+        val binderSims = querySimsViaPrivilegedBinder(currentActiveSubId)
+        if (binderSims.isNotEmpty()) {
+            _simSlots.value = binderSims
             return
         }
 
@@ -157,14 +156,14 @@ class TelephonyController(
         }
     }
 
-    private fun querySimsViaShizuku(currentActiveSubId: Int?): List<SimSlotInfo> {
+    private fun querySimsViaPrivilegedBinder(currentActiveSubId: Int?): List<SimSlotInfo> {
         try {
-            if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            if (!PrivilegedBinder.isAvailable()) {
                 return emptyList()
             }
             ensureHiddenApiExempted()
-            val binder = SystemServiceHelper.getSystemService("isub") ?: return emptyList()
-            val wrapped = ShizukuBinderWrapper(binder)
+            val binder = ServiceManager.getService("isub") ?: return emptyList()
+            val wrapped = PrivilegedBinder.wrap(binder)
             val stubClass = Class.forName("com.android.internal.telephony.ISub\$Stub")
             val iSub = stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, wrapped)
             val iSubClass = Class.forName("com.android.internal.telephony.ISub")
@@ -251,26 +250,27 @@ class TelephonyController(
      * 3. Elevated cmd phone overrides
      */
     suspend fun switchToSubId(targetSubId: Int): CommandResult {
-        var shizukuSuccess = false
+        var binderSuccess = false
 
-        // 1. Shizuku Binder IPC
+        // 1. UID-2000 Binder IPC (Shizuku or built-in Wireless ADB)
         try {
-            if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+            if (PrivilegedBinder.awaitReady(2_000L)) {
                 ensureHiddenApiExempted()
-                // SystemServiceHelper.getSystemService already returns a ShizukuBinderWrapper
-                val binder = SystemServiceHelper.getSystemService("isub")
-                if (binder != null) {
+                val rawSubBinder = ServiceManager.getService("isub")
+                if (rawSubBinder != null) {
+                    val binder = PrivilegedBinder.wrap(rawSubBinder)
                     val stubClass = Class.forName("com.android.internal.telephony.ISub\$Stub")
                     val iSub = stubClass.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
                     val setMethod = Class.forName("com.android.internal.telephony.ISub")
                         .getMethod("setDefaultDataSubId", Int::class.javaPrimitiveType)
                     setMethod.invoke(iSub, targetSubId)
-                    shizukuSuccess = true
+                    binderSuccess = true
                 }
 
                 // Also ensure user mobile data is enabled for this subId
-                val phoneBinder = SystemServiceHelper.getSystemService("phone")
-                if (phoneBinder != null) {
+                val rawPhoneBinder = ServiceManager.getService("phone")
+                if (rawPhoneBinder != null) {
+                    val phoneBinder = PrivilegedBinder.wrap(rawPhoneBinder)
                     val phoneStub = Class.forName("com.android.internal.telephony.ITelephony\$Stub")
                     val iPhone = phoneStub.getMethod("asInterface", IBinder::class.java).invoke(null, phoneBinder)
                     val iTelephonyClass = Class.forName("com.android.internal.telephony.ITelephony")
@@ -314,7 +314,7 @@ class TelephonyController(
         delay(600)
         refreshSimState()
 
-        return if (shizukuSuccess) {
+        return if (binderSuccess) {
             CommandResult(0, "Switched data to SubId $targetSubId via elevated IPC", "")
         } else {
             svcResult

@@ -8,7 +8,7 @@ import android.os.PersistableBundle
 import android.telephony.CarrierConfigManager
 import android.telephony.SubscriptionManager
 import android.util.Log
-import rikka.shizuku.Shizuku
+import com.autoroid.app.core.privilege.PrivilegedBinder
 
 class ImsModifier : Instrumentation() {
 
@@ -19,21 +19,10 @@ class ImsModifier : Instrumentation() {
             return
         }
 
-        // Wait for Shizuku binder ready
-        var retries = 0
-        while (!Shizuku.pingBinder() && retries < 50) {
-            retries++
-            try {
-                Thread.sleep(100)
-            } catch (_: InterruptedException) {
-                break
-            }
-        }
-
         val results = Bundle()
-        if (retries >= 50 && !Shizuku.pingBinder()) {
+        if (!PrivilegedBinder.waitUntilReady(5_000L)) {
             results.putBoolean(BUNDLE_RESULT, false)
-            results.putString(BUNDLE_RESULT_MSG, "Shizuku binder is not ready")
+            results.putString(BUNDLE_RESULT_MSG, "Privileged UID-2000 binder (Wireless ADB / Shizuku) is not ready")
             finish(Activity.RESULT_OK, results)
             return
         }

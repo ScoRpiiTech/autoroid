@@ -13,8 +13,10 @@ import android.os.ServiceManager
 import android.telephony.CarrierConfigManager
 import android.telephony.SubscriptionManager
 import android.util.Log
+import com.autoroid.app.AutoroidApp
 import com.autoroid.app.core.privilege.PrivilegeLevel
 import com.autoroid.app.core.privilege.PrivilegeManager
+import com.autoroid.app.core.privilege.PrivilegedBinder
 import com.autoroid.app.feature.telephony.TelephonyController
 import com.autoroid.app.feature.telephony.ims.model.ImsConfig
 import com.autoroid.app.feature.telephony.ims.privileged.BrokerInstrumentation
@@ -34,8 +36,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import rikka.shizuku.Shizuku
-import rikka.shizuku.ShizukuBinderWrapper
 
 class ImsController(
     private val context: Context,
@@ -63,20 +63,16 @@ class ImsController(
             var isSuccess = false
             var errorMessage: String? = null
 
-            // Method 1: Privileged Instrumentation via Shizuku (Exact Turbo IMS / TensorIMS bypass)
-            if (Shizuku.pingBinder()) {
-                if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                    val (success, errorMsg) = overrideImsConfig(subId, updatedConfig)
-                    if (success) {
-                        isSuccess = true
-                    } else {
-                        errorMessage = errorMsg
-                    }
+            // Method 1: Privileged Instrumentation via UID-2000 Binder (Built-in Wireless ADB or Shizuku)
+            if (PrivilegedBinder.awaitReady(3_000L)) {
+                val (success, errorMsg) = overrideImsConfig(subId, updatedConfig)
+                if (success) {
+                    isSuccess = true
                 } else {
-                    errorMessage = "Shizuku permission not granted. Please authorize Autoroid in Shizuku."
+                    errorMessage = errorMsg
                 }
             } else {
-                errorMessage = "Shizuku service is not running. Please start Shizuku."
+                errorMessage = "Wireless ADB, Shizuku, or Root is required for Pixel IMS patching."
             }
 
             // Method 2: Root fallback (UID 0)
@@ -228,7 +224,7 @@ class ImsController(
         try {
             var isSuccess = false
 
-            if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+            if (PrivilegedBinder.awaitReady(3_000L)) {
                 val args = Bundle().apply {
                     putInt(ImsResetter.BUNDLE_SELECT_SIM_ID, subId)
                 }
@@ -253,10 +249,16 @@ class ImsController(
                 isSuccess = clearViaRoot(subId)
             }
 
-            repository.markApplied(slotIndex, false)
-            val msg = "Carrier overrides cleared for SIM ${slotIndex + 1}. Factory configs restored."
-            _lastResult.value = msg
-            Result.success(msg)
+            if (isSuccess) {
+                repository.markApplied(slotIndex, false)
+                val msg = "Carrier overrides cleared for SIM ${slotIndex + 1}. Factory configs restored."
+                _lastResult.value = msg
+                Result.success(msg)
+            } else {
+                val err = "Wireless ADB, Shizuku, or Root is required to clear carrier configs."
+                _lastResult.value = err
+                Result.failure(Exception(err))
+            }
         } catch (e: Throwable) {
             val err = "Failed to clear carrier configs: ${e.message}"
             _lastResult.value = err
@@ -270,7 +272,7 @@ class ImsController(
      * Queries live IMS registration, VoLTE, VoWiFi, and VoNR status for a subscription.
      */
     suspend fun queryCapabilities(subId: Int): Bundle? = withContext(Dispatchers.IO) {
-        if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+        if (!PrivilegedBinder.awaitReady(3_000L)) {
             return@withContext null
         }
         val args = Bundle().apply {
@@ -286,9 +288,10 @@ class ImsController(
     suspend fun onBoot() = withContext(Dispatchers.IO) {
         try {
             delay(2500)
+            AutoroidApp.instance.wirelessAdbManager.tryAutoConnect()
             privilegeManager.refresh()
             val currentPrivilege = privilegeManager.currentLevel.value
-            if (currentPrivilege == PrivilegeLevel.NONE) {
+            if (!currentPrivilege.hasShellAccess) {
                 return@withContext
             }
 
@@ -351,19 +354,15 @@ class ImsController(
         }
 
         try {
-            if (!Shizuku.pingBinder()) {
-                Log.w(TAG, "Shizuku binder is unavailable")
-                return@withLock null
-            }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                Log.w(TAG, "Shizuku permission not granted")
+            if (!PrivilegedBinder.awaitReady(3_000L)) {
+                Log.w(TAG, "Privileged UID-2000 binder (Wireless ADB / Shizuku) is unavailable")
                 return@withLock null
             }
 
             TelephonyController.ensureHiddenApiExempted()
             val binder = ServiceManager.getService(Context.ACTIVITY_SERVICE)
                 ?: error("Activity service unavailable")
-            val am = IActivityManager.Stub.asInterface(ShizukuBinderWrapper(binder))
+            val am = IActivityManager.Stub.asInterface(PrivilegedBinder.wrap(binder))
 
             val name = ComponentName(context, cls)
             // INSTR_FLAG_NO_RESTART (1 << 3 = 8) keeps the running process alive!

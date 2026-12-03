@@ -7,7 +7,7 @@ import android.os.Build
 import android.os.ServiceManager
 import android.system.Os
 import android.util.Log
-import rikka.shizuku.ShizukuBinderWrapper
+import com.autoroid.app.core.privilege.PrivilegedBinder
 import java.lang.reflect.InvocationTargetException
 
 private const val TAG = "ShellPermission"
@@ -55,7 +55,7 @@ fun Instrumentation.runWithShellPermissionDelegation(
     try {
         val binder = ServiceManager.getService(Context.ACTIVITY_SERVICE)
             ?: error("activity service unavailable")
-        activityManager = IActivityManager.Stub.asInterface(ShizukuBinderWrapper(binder))
+        activityManager = IActivityManager.Stub.asInterface(PrivilegedBinder.wrap(binder))
 
         Log.i(tag, "Starting shell permission identity delegation for UID ${Os.getuid()}")
         activityManager.startDelegateShellPermissionIdentity(Os.getuid(), null)

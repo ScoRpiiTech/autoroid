@@ -58,6 +58,15 @@ class MainViewModel : ViewModel() {
     val isShizukuDaemonRunning: StateFlow<Boolean> = shizukuStarterManager.isRunning
     val wirelessAdbPort: StateFlow<Int?> = shizukuStarterManager.wirelessAdbPort
 
+    private val wirelessAdbManager = AutoroidApp.instance.wirelessAdbManager
+    val isWirelessAdbConnected: StateFlow<Boolean> = wirelessAdbManager.isConnected
+    val isWirelessAdbBridgeAlive: StateFlow<Boolean> = wirelessAdbManager.isBinderBridgeAlive
+    val isWirelessAdbPaired: StateFlow<Boolean> = wirelessAdbManager.isPaired
+    val wirelessAdbConnectPort: StateFlow<Int?> = wirelessAdbManager.connectPort
+    val wirelessAdbPairingPort: StateFlow<Int?> = wirelessAdbManager.pairingPort
+    val isWirelessAdbBusy: StateFlow<Boolean> = wirelessAdbManager.isBusy
+    val wirelessAdbStatus: StateFlow<String?> = wirelessAdbManager.lastStatus
+
     private val _nativeVersion = MutableStateFlow("Initializing...")
     val nativeVersion: StateFlow<String> = _nativeVersion.asStateFlow()
 
@@ -92,10 +101,15 @@ class MainViewModel : ViewModel() {
     fun refreshAll() {
         viewModelScope.launch {
             _isBusy.value = true
-            val level = privilegeManager.refresh()
+            var level = privilegeManager.refresh()
+            if (!level.hasShellAccess && wirelessAdbManager.isPaired.value) {
+                if (wirelessAdbManager.tryAutoConnect()) {
+                    level = privilegeManager.refresh()
+                }
+            }
             log("Elevated privilege status: ${level.label}")
 
-            if (level != PrivilegeLevel.NONE) {
+            if (level.hasShellAccess) {
                 privilegeManager.executeElevated("pm grant com.autoroid.app android.permission.READ_PHONE_STATE")
                 privilegeManager.executeElevated("pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS")
                 privilegeManager.executeElevated("pm grant com.autoroid.app android.permission.POST_NOTIFICATIONS")
@@ -120,9 +134,9 @@ class MainViewModel : ViewModel() {
 
     fun runWorkflow(workflow: com.autoroid.app.feature.workflow.model.Workflow) {
         viewModelScope.launch {
-            if (privilegeLevel.value == PrivilegeLevel.NONE) {
-                _uiEvent.emit("⚠️ Elevation Required: Connect Shizuku or grant Root to run workflows.")
-                log("Workflow ignored: No elevated privileges.")
+            if (!privilegeLevel.value.hasShellAccess) {
+                _uiEvent.emit("⚠️ Elevation Required: Connect Wireless ADB, Shizuku, or Root to run workflows.")
+                log("Workflow ignored: No active shell elevation.")
                 return@launch
             }
 
@@ -221,9 +235,9 @@ class MainViewModel : ViewModel() {
 
     fun toggleAlternateSim() {
         viewModelScope.launch {
-            if (privilegeLevel.value == PrivilegeLevel.NONE) {
-                _uiEvent.emit("⚠️ Elevation Required: Connect Shizuku or grant Root to switch SIMs.")
-                log("SIM switch failed: Neither Root nor Shizuku is connected.")
+            if (!privilegeLevel.value.hasShellAccess) {
+                _uiEvent.emit("⚠️ Elevation Required: Connect Wireless ADB, Shizuku, or Root to switch SIMs.")
+                log("SIM switch failed: No active shell elevation.")
                 return@launch
             }
             val slots = simSlots.value
@@ -253,8 +267,8 @@ class MainViewModel : ViewModel() {
 
     fun switchToSubId(subId: Int) {
         viewModelScope.launch {
-            if (privilegeLevel.value == PrivilegeLevel.NONE) {
-                _uiEvent.emit("⚠️ Elevation Required: Connect Shizuku or grant Root to switch SIMs.")
+            if (!privilegeLevel.value.hasShellAccess) {
+                _uiEvent.emit("⚠️ Elevation Required: Connect Wireless ADB, Shizuku, or Root to switch SIMs.")
                 return@launch
             }
             val target = simSlots.value.firstOrNull { it.subscriptionId == subId }
@@ -359,9 +373,9 @@ class MainViewModel : ViewModel() {
     fun executeCustomCommand(command: String) {
         if (command.isBlank()) return
         viewModelScope.launch {
-            if (privilegeLevel.value == PrivilegeLevel.NONE) {
-                _uiEvent.emit("⚠️ Elevation Required: Connect Shizuku or grant Root to run commands.")
-                log("[ERR] Elevation required to execute shell commands.")
+            if (!privilegeLevel.value.hasShellAccess) {
+                _uiEvent.emit("⚠️ Elevation Required: Connect Wireless ADB, Shizuku, or Root to run commands.")
+                log("[ERR] Active shell elevation required to execute commands.")
                 return@launch
             }
             log("> $command")
@@ -483,6 +497,60 @@ class MainViewModel : ViewModel() {
 
     fun isShizukuInstalled(): Boolean {
         return shizukuStarterManager.isShizukuInstalled()
+    }
+
+    // Built-in Wireless ADB actions
+    fun startWirelessAdbDiscovery() {
+        wirelessAdbManager.startDiscovery()
+    }
+
+    fun stopWirelessAdbDiscovery() {
+        wirelessAdbManager.stopDiscovery()
+    }
+
+    fun pairWirelessAdb(pairingCode: String, pairingPort: Int? = null, connectPort: Int? = null) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            log("Pairing built-in Wireless ADB (code=${pairingCode.trim()}, pairPort=${pairingPort ?: "auto"})...")
+            val res = wirelessAdbManager.pairAndConnect(pairingCode, pairingPort, connectPort)
+            if (res.isSuccess) {
+                _uiEvent.emit("⚡ ${res.getOrNull()}")
+                log(res.getOrNull() ?: "Wireless ADB paired & connected.")
+                refreshAll()
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Pairing failed"
+                _uiEvent.emit("⚠️ $err")
+                log("[ERR] $err")
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun connectWirelessAdb(port: Int? = null) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            log("Connecting built-in Wireless ADB (port=${port ?: "auto-mDNS"})...")
+            val res = wirelessAdbManager.connect(port)
+            if (res.isSuccess) {
+                _uiEvent.emit("⚡ ${res.getOrNull()}")
+                log(res.getOrNull() ?: "Wireless ADB connected.")
+                refreshAll()
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Connect failed"
+                _uiEvent.emit("⚠️ $err")
+                log("[ERR] $err")
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun disconnectWirelessAdb() {
+        viewModelScope.launch {
+            wirelessAdbManager.disconnect()
+            _uiEvent.emit("Wireless ADB disconnected.")
+            log("Wireless ADB disconnected.")
+            refreshAll()
+        }
     }
 
     fun clearConsoleLogs() {

@@ -10,8 +10,7 @@ import android.telephony.NetworkRegistrationInfo
 import android.telephony.TelephonyManager
 import android.util.Log
 import com.android.internal.telephony.ITelephony
-import rikka.shizuku.Shizuku
-import rikka.shizuku.ShizukuBinderWrapper
+import com.autoroid.app.core.privilege.PrivilegedBinder
 
 class ImsCapabilityReader : Instrumentation() {
 
@@ -31,14 +30,10 @@ class ImsCapabilityReader : Instrumentation() {
             return
         }
 
-        var retries = 0
-        while (!Shizuku.pingBinder() && retries < 50) {
-            retries++
-            try {
-                Thread.sleep(100)
-            } catch (_: InterruptedException) {
-                break
-            }
+        if (!PrivilegedBinder.waitUntilReady(5_000L)) {
+            result.putString(BUNDLE_RESULT_MSG, "Privileged UID-2000 binder (Wireless ADB / Shizuku) is not ready")
+            finish(Activity.RESULT_OK, result)
+            return
         }
 
         val failure = runWithShellPermissionDelegation(TAG) {
@@ -46,7 +41,7 @@ class ImsCapabilityReader : Instrumentation() {
             try {
                 val binder = ServiceManager.getService("phone")
                 if (binder != null) {
-                    val telephony = ITelephony.Stub.asInterface(ShizukuBinderWrapper(binder))
+                    val telephony = ITelephony.Stub.asInterface(PrivilegedBinder.wrap(binder))
                     result.putBoolean(BUNDLE_IMS_REGISTERED, telephony.isImsRegistered(subId))
                 }
             } catch (t: Throwable) {

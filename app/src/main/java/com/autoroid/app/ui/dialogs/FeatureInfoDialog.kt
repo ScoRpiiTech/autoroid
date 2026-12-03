@@ -61,20 +61,20 @@ enum class FeatureHelpType(
     val tips: List<String>
 ) {
     ENGINE_PRIVILEGE(
-        title = "Privilege Engine (Root & Shizuku)",
+        title = "Privilege Engine (Wireless ADB, Root & Shizuku)",
         subtitle = "Android Elevation Requirements",
         icon = Icons.Default.Terminal,
         accentColor = CyberCyan,
-        summary = "Autoroid commands low-level Android system services that regular Google Play apps cannot touch. To operate, it requires elevated shell permissions.",
-        whyNeeded = "Android blocks standard apps from modifying accessibility settings, switching SIM data lines, or injecting screen taps without user intervention.",
+        summary = "Autoroid commands low-level Android system services that regular Google Play apps cannot touch. It supports built-in Wireless ADB (no Shizuku required), Root, and Shizuku.",
+        whyNeeded = "Android blocks standard apps from patching Pixel IMS, switching SIM data lines, or injecting screen taps without UID-2000 (ADB) or UID-0 (Root) Binder elevation.",
         steps = listOf(
+            "Built-in Wireless ADB (Recommended on unrooted Android 11–17): Open Console -> Built-in Wireless ADB -> Pair Code, turn on Wireless Debugging, and enter the 6-digit code once.",
             "If your device is Rooted: Grant Superuser (KernelSU, APatch, or Magisk) when prompted.",
-            "If NOT Rooted (Shizuku method): Install Shizuku, pair via Wireless Debugging, and start the daemon.",
-            "Shizuku-Free ADB Setup (Android 15-17): Run once via PC: adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS",
-            "Direct ADB grant enables Bank Mode and Touch Coordinates permanently across reboots without needing Shizuku!"
+            "Optional Shizuku: Autoroid also remains compatible with an active Shizuku daemon.",
+            "Settings-only ADB Grant: adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS enables Bank Mode and Pointer Location permanently, but does not provide UID-2000 Binder access for IMS."
         ),
         tips = listOf(
-            "Without Root or Shizuku, screen macro taps and IMS patching require elevated shell access.",
+            "Built-in Wireless ADB starts Autoroid's own UID-2000 Binder bridge so Pixel IMS patching works without installing Shizuku.",
             "WRITE_SECURE_SETTINGS granted via PC survives device restarts forever."
         )
     ),

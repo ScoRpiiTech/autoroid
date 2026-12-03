@@ -516,7 +516,14 @@ class UpdateManager(
             }
         }
 
-        // Priority 1B: Shizuku IPC stream execution (UID 2000 shell pipes to /data/local/tmp)
+        // Priority 1B: Built-in Wireless ADB stream install
+        if (currentLevel == PrivilegeLevel.WIRELESS_ADB) {
+            if (com.autoroid.app.AutoroidApp.instance.wirelessAdbManager.installApkStream(apkFile)) {
+                return true
+            }
+        }
+
+        // Priority 1C: Shizuku IPC stream execution (UID 2000 shell pipes to /data/local/tmp)
         if (currentLevel == PrivilegeLevel.SHIZUKU || Shizuku.pingBinder()) {
             try {
                 if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {

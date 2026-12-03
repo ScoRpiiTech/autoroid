@@ -1,6 +1,6 @@
 # Autoroid - Project Architecture & Technical Context
 
-> **Last Updated:** 2026-09-19  
+> **Last Updated:** 2026-12-04  
 > **Package ID:** `com.autoroid.app`  
 > **Target Android Version:** Android 15 / 16 / 17 (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 29`)  
 > **Distribution Model:** Self-hosted / Power User Automations (Not bound by Google Play sandbox restrictions)
@@ -51,13 +51,15 @@ Whenever a version tag (`v*`) is pushed:
 
 ## 3. Subsystem Architecture
 
-### A. Privilege Engine (`app/src/main/java/com/autoroid/app/core/privilege`)
-* **`PrivilegeLevel`**: Enum (`ROOT`, `SHIZUKU`, `ADB`, `NONE`).
+### A. Privilege Engine & Built-in Wireless ADB (`app/src/main/java/com/autoroid/app/core/privilege` & `core/adb`)
+* **`PrivilegeLevel`**: Enum (`ROOT`, `SHIZUKU`, `WIRELESS_ADB`, `ADB`, `NONE`) with `hasShellAccess` distinguishing full UID-0/UID-2000 shell + Binder elevation from `WRITE_SECURE_SETTINGS`-only `ADB`.
 * **`PrivilegeEngine`**: Interface defining `suspend fun execute(command: String): CommandResult` and `suspend fun isAvailable(): Boolean`.
 * **`RootEngine`**: Executes commands as `su -c ...` (UID 0) across Magisk, KernelSU, and APatch. Employs concurrent async stream reading and 30s timeout guards to prevent pipe deadlocks.
 * **`ShizukuEngine`**: Executes shell commands with UID 2000 ADB privileges using direct AIDL `IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess(...)` with concurrent `ParcelFileDescriptor` streaming and 30s execution timeouts.
+* **`AdbShellEngine` & `WirelessAdbManager`**: Built-in Android 11+ Wireless Debugging (TLS 1.3 + SPAKE2 pairing via `libadb-android`) with mDNS discovery (`_adb-tls-pairing._tcp`, `_adb-tls-connect._tcp`), auto-reconnect, and direct shell/APK stream execution without requiring the external Shizuku app.
+* **`AutoroidShellServer` & `PrivilegedBinder`**: Launches a lightweight UID-2000 Binder proxy daemon via `app_process`, attaches its `IBinder` through `AutoroidAdbBridgeProvider` (validated by UID and per-launch token), and transparently wraps system service binders (`AdbBinderWrapper` / `ShizukuBinderWrapper`) using `Parcel.appendFrom`.
 * **`ShizukuProvider`**: Custom provider subclassing `rikka.shizuku.ShizukuProvider`, automatically exempting hidden APIs via `HiddenApiBypass.addHiddenApiExemptions("")` on process bootstrap before `Application.onCreate()`.
-* **`PrivilegeManager`**: Dynamic resolution. Automatically checks Root first, falls back to Shizuku, detects direct `WRITE_SECURE_SETTINGS` permission grants (`PrivilegeLevel.ADB`), handles runtime disconnects, and coordinates fallback execution.
+* **`PrivilegeManager`**: Dynamic resolution (`ROOT` $\to$ `SHIZUKU` $\to$ `WIRELESS_ADB` $\to$ `ADB` direct settings $\to$ `NONE`).
 
 ### B. Native Core (`app/src/main/cpp` & `app/src/main/java/com/autoroid/app/core/native`)
 * **`native_engine.cpp`**: Compiled for `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`.
@@ -209,11 +211,23 @@ Whenever a version tag (`v*`) is pushed:
 │       ├── java/com/autoroid/app/
 │       │   ├── AutoroidApp.kt               # Application entry & dependency orchestrator
 │       │   ├── core/
+│       │   │   ├── adb/
+│       │   │   │   ├── AdbShellEngine.kt               # Built-in Wireless ADB PrivilegeEngine
+│       │   │   │   ├── AutoroidAdbConnectionManager.kt # RSA/X.509 keypair & TLS connection manager
+│       │   │   │   ├── WirelessAdbManager.kt           # mDNS discovery, SPAKE2 pairing & shell streams
+│       │   │   │   ├── bridge/
+│       │   │   │   │   ├── AdbBinderBridge.kt          # Live UID-2000 binder state holder
+│       │   │   │   │   ├── AdbBinderWrapper.kt         # Parcel.appendFrom Binder proxy wrapper
+│       │   │   │   │   ├── AutoroidAdbBridgeProvider.kt# UID/token-guarded binder receiver provider
+│       │   │   │   │   └── AutoroidShellServer.kt      # app_process UID-2000 Binder server
+│       │   │   │   └── ui/
+│       │   │   │       └── WirelessAdbCard.kt          # Wireless ADB status card & pairing dialog
 │       │   │   ├── native/
 │       │   │   │   └── NativeEngine.kt      # JNI bridge
 │       │   │   └── privilege/
 │       │   │       ├── PrivilegeLevel.kt    # Enums and CommandResult
 │       │   │       ├── PrivilegeEngine.kt   # Engine interface
+│       │   │       ├── PrivilegedBinder.kt  # Unified Shizuku / Wireless ADB binder wrapper
 │       │   │       ├── RootEngine.kt        # Root su backend
 │       │   │       ├── ShizukuEngine.kt     # Shizuku reflection backend
 │       │   │       ├── ShizukuProvider.kt   # Custom early hidden API exemption provider

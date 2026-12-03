@@ -12,6 +12,9 @@ import kotlinx.coroutines.launch
 
 class AutoroidApp : Application() {
 
+    lateinit var wirelessAdbManager: com.autoroid.app.core.adb.WirelessAdbManager
+        private set
+
     lateinit var privilegeManager: PrivilegeManager
         private set
 
@@ -69,7 +72,8 @@ class AutoroidApp : Application() {
         super.onCreate()
         instance = this
 
-        privilegeManager = PrivilegeManager(this)
+        wirelessAdbManager = com.autoroid.app.core.adb.WirelessAdbManager(this)
+        privilegeManager = PrivilegeManager(this, wirelessAdbManager)
         accessibilityController = AccessibilityController(this, privilegeManager)
         telephonyController = TelephonyController(this, privilegeManager)
         simScheduleRepository = com.autoroid.app.feature.telephony.schedule.repository.SimScheduleRepository(this)
@@ -108,6 +112,11 @@ class AutoroidApp : Application() {
 
         // Initialize state asynchronously with robust error boundaries
         applicationScope.launch {
+            try {
+                wirelessAdbManager.tryAutoConnect()
+            } catch (t: Throwable) {
+                android.util.Log.w("AutoroidApp", "WirelessADB auto-connect note: ${t.message}")
+            }
             try {
                 privilegeManager.refresh()
             } catch (t: Throwable) {

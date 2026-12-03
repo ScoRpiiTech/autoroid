@@ -123,8 +123,8 @@ fun ImsCarrierPatcherCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Shizuku Privilege Check Banner
-            if (privilegeLevel == PrivilegeLevel.NONE) {
+            // Privilege Check Banner (Wireless ADB / Shizuku / Root required for IMS instrumentation)
+            if (!privilegeLevel.hasShellAccess) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -142,12 +142,17 @@ fun ImsCarrierPatcherCard(
                             Icon(Icons.Default.Warning, contentDescription = null, tint = AmberWarn, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Shizuku or Root required for Pixel IMS patching.",
+                                text = if (privilegeLevel == PrivilegeLevel.ADB) {
+                                    "ADB Settings grant only covers Bank Mode. Connect Wireless ADB, Shizuku, or Root for Pixel IMS."
+                                } else {
+                                    "Wireless ADB, Shizuku, or Root required for Pixel IMS patching."
+                                },
                                 fontSize = 11.sp,
                                 color = AmberWarn,
                                 fontFamily = FontFamily.Monospace
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = onRequestShizuku,
                             colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color.Black),
@@ -155,7 +160,7 @@ fun ImsCarrierPatcherCard(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             modifier = Modifier.height(28.dp)
                         ) {
-                            Text("GRANT", fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            Text("CONNECT", fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                         }
                     }
                 }

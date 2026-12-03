@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autoroid.app.core.adb.ui.WirelessAdbPairingDialog
 import com.autoroid.app.core.privilege.PrivilegeLevel
 import com.autoroid.app.feature.update.model.UpdateState
 import com.autoroid.app.feature.update.ui.UpdateBannerCard
@@ -114,6 +115,13 @@ fun HomeScreen(
     val isNetCutBusy by viewModel.isNetCutBusy.collectAsState()
     val isShizukuDaemonRunning by viewModel.isShizukuDaemonRunning.collectAsState()
     val wirelessAdbPort by viewModel.wirelessAdbPort.collectAsState()
+    val isWirelessAdbConnected by viewModel.isWirelessAdbConnected.collectAsState()
+    val isWirelessAdbBridgeAlive by viewModel.isWirelessAdbBridgeAlive.collectAsState()
+    val isWirelessAdbPaired by viewModel.isWirelessAdbPaired.collectAsState()
+    val wirelessAdbConnectPort by viewModel.wirelessAdbConnectPort.collectAsState()
+    val wirelessAdbPairingPort by viewModel.wirelessAdbPairingPort.collectAsState()
+    val isWirelessAdbBusy by viewModel.isWirelessAdbBusy.collectAsState()
+    val wirelessAdbStatus by viewModel.wirelessAdbStatus.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var activeHelpType by remember { mutableStateOf<FeatureHelpType?>(null) }
@@ -127,11 +135,13 @@ fun HomeScreen(
     var showCreateWorkflowDialog by remember { mutableStateOf(false) }
     var workflowToEdit by remember { mutableStateOf<Workflow?>(null) }
     var showUpdateDialog by remember { mutableStateOf(initialShowUpdateDialog) }
+    var showWirelessAdbDialog by remember { mutableStateOf(false) }
     var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
 
     val privilegeColor = when (privilegeLevel) {
         PrivilegeLevel.ROOT -> NeonGreen
         PrivilegeLevel.SHIZUKU -> CyberCyan
+        PrivilegeLevel.WIRELESS_ADB -> CyberCyan
         PrivilegeLevel.ADB -> AmberWarn
         PrivilegeLevel.NONE -> NeonRed
     }
@@ -173,8 +183,8 @@ fun HomeScreen(
                             shape = RoundedCornerShape(20.dp),
                             border = BorderStroke(1.dp, privilegeColor.copy(alpha = 0.45f)),
                             modifier = Modifier.clickable {
-                                if (privilegeLevel == PrivilegeLevel.NONE) {
-                                    onRequestShizuku()
+                                if (!privilegeLevel.hasShellAccess) {
+                                    showWirelessAdbDialog = true
                                 } else {
                                     activeHelpType = FeatureHelpType.ENGINE_PRIVILEGE
                                 }
@@ -300,7 +310,7 @@ fun HomeScreen(
                                 isImsApplying = isImsApplying,
                                 imsLastResult = imsLastResult,
                                 privilegeLevel = privilegeLevel,
-                                onRequestShizuku = onRequestShizuku,
+                                onRequestShizuku = { showWirelessAdbDialog = true },
                                 onSaveConfig = { viewModel.saveImsConfig(it) },
                                 onApplyConfig = { slotIndex, subId, config ->
                                     viewModel.applyImsConfig(slotIndex, subId, config)
@@ -362,6 +372,18 @@ fun HomeScreen(
                                 isShizukuRunning = isShizukuDaemonRunning,
                                 isShizukuInstalled = viewModel.isShizukuInstalled(),
                                 wirelessAdbPort = wirelessAdbPort,
+                                isWirelessAdbConnected = isWirelessAdbConnected,
+                                isWirelessAdbBridgeAlive = isWirelessAdbBridgeAlive,
+                                isWirelessAdbPaired = isWirelessAdbPaired,
+                                isWirelessAdbBusy = isWirelessAdbBusy,
+                                wirelessAdbConnectPort = wirelessAdbConnectPort,
+                                wirelessAdbPairingPort = wirelessAdbPairingPort,
+                                wirelessAdbStatus = wirelessAdbStatus,
+                                onStartWirelessAdbDiscovery = { viewModel.startWirelessAdbDiscovery() },
+                                onStopWirelessAdbDiscovery = { viewModel.stopWirelessAdbDiscovery() },
+                                onConnectWirelessAdb = { viewModel.connectWirelessAdb(it) },
+                                onOpenWirelessAdbPairDialog = { showWirelessAdbDialog = true },
+                                onDisconnectWirelessAdb = { viewModel.disconnectWirelessAdb() },
                                 onStartShizuku = { viewModel.startShizukuDaemon() },
                                 onOpenShizuku = { viewModel.openShizukuApp() },
                                 onExecuteCommand = { viewModel.executeCustomCommand(it) },
@@ -406,6 +428,24 @@ fun HomeScreen(
             onCheckAgain = { viewModel.checkForUpdates() },
             onDownloadAndInstall = { viewModel.downloadAndInstallUpdate(it) },
             onDismiss = { showUpdateDialog = false }
+        )
+    }
+
+    if (showWirelessAdbDialog) {
+        WirelessAdbPairingDialog(
+            isPaired = isWirelessAdbPaired,
+            isBusy = isWirelessAdbBusy,
+            discoveredConnectPort = wirelessAdbConnectPort,
+            discoveredPairingPort = wirelessAdbPairingPort,
+            onStartDiscovery = { viewModel.startWirelessAdbDiscovery() },
+            onStopDiscovery = { viewModel.stopWirelessAdbDiscovery() },
+            onPairAndConnect = { code, pairPort, connPort ->
+                viewModel.pairWirelessAdb(code, pairPort, connPort)
+            },
+            onConnectDirect = { connPort ->
+                viewModel.connectWirelessAdb(connPort)
+            },
+            onDismiss = { showWirelessAdbDialog = false }
         )
     }
 

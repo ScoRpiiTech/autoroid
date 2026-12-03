@@ -63,6 +63,7 @@ import com.autoroid.app.ui.theme.TextMuted
 import com.autoroid.app.ui.theme.TextPrimary
 import com.autoroid.app.ui.theme.TextSecondary
 
+import com.autoroid.app.core.adb.ui.WirelessAdbCard
 import com.autoroid.app.feature.shizuku.ui.ShizukuStarterCard
 
 @Composable
@@ -73,6 +74,18 @@ fun TerminalScreenView(
     isShizukuRunning: Boolean,
     isShizukuInstalled: Boolean,
     wirelessAdbPort: Int?,
+    isWirelessAdbConnected: Boolean,
+    isWirelessAdbBridgeAlive: Boolean,
+    isWirelessAdbPaired: Boolean,
+    isWirelessAdbBusy: Boolean,
+    wirelessAdbConnectPort: Int?,
+    wirelessAdbPairingPort: Int?,
+    wirelessAdbStatus: String?,
+    onStartWirelessAdbDiscovery: () -> Unit,
+    onStopWirelessAdbDiscovery: () -> Unit,
+    onConnectWirelessAdb: (Int?) -> Unit,
+    onOpenWirelessAdbPairDialog: () -> Unit,
+    onDisconnectWirelessAdb: () -> Unit,
     onStartShizuku: () -> Unit,
     onOpenShizuku: () -> Unit,
     onExecuteCommand: (String) -> Unit,
@@ -159,6 +172,7 @@ fun TerminalScreenView(
                                 color = when (privilegeLevel) {
                                     PrivilegeLevel.ROOT -> NeonGreen
                                     PrivilegeLevel.SHIZUKU -> CyberCyan
+                                    PrivilegeLevel.WIRELESS_ADB -> CyberCyan
                                     PrivilegeLevel.ADB -> AmberWarn
                                     PrivilegeLevel.NONE -> NeonRed
                                 }
@@ -180,22 +194,40 @@ fun TerminalScreenView(
                         }
                     }
 
-                    if (privilegeLevel == PrivilegeLevel.NONE) {
+                    if (!privilegeLevel.hasShellAccess) {
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
-                            onClick = onRequestShizuku,
+                            onClick = onOpenWirelessAdbPairDialog,
                             colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color.Black),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Connect Shizuku / Request Privilege", fontWeight = FontWeight.Bold)
+                            Text("Connect Built-in Wireless ADB", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
 
-        // Shizuku Auto-Starter Assistant
+        // Built-in Wireless ADB (No Shizuku App Required)
+        item {
+            WirelessAdbCard(
+                isConnected = isWirelessAdbConnected,
+                isBridgeAlive = isWirelessAdbBridgeAlive,
+                isPaired = isWirelessAdbPaired,
+                isBusy = isWirelessAdbBusy,
+                connectPort = wirelessAdbConnectPort,
+                pairingPort = wirelessAdbPairingPort,
+                lastStatus = wirelessAdbStatus,
+                onStartDiscovery = onStartWirelessAdbDiscovery,
+                onStopDiscovery = onStopWirelessAdbDiscovery,
+                onConnect = onConnectWirelessAdb,
+                onOpenPairDialog = onOpenWirelessAdbPairDialog,
+                onDisconnect = onDisconnectWirelessAdb
+            )
+        }
+
+        // Shizuku Auto-Starter Assistant (Optional external daemon)
         item {
             ShizukuStarterCard(
                 isRunning = isShizukuRunning,

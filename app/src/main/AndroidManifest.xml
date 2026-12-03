@@ -83,6 +83,14 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
+        <!-- Built-in Wireless ADB Binder Bridge Provider -->
+        <provider
+            android:name=".core.adb.bridge.AutoroidAdbBridgeProvider"
+            android:authorities="${applicationId}.adbbridge"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true" />
+
         <!-- Receivers for Scheduled SIM Switcher -->
         <receiver
             android:name=".feature.telephony.schedule.receiver.SimScheduleReceiver"

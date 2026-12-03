@@ -9,8 +9,7 @@ import android.telephony.CarrierConfigManager
 import android.telephony.SubscriptionManager
 import android.util.Log
 import com.android.internal.telephony.ITelephony
-import rikka.shizuku.Shizuku
-import rikka.shizuku.ShizukuBinderWrapper
+import com.autoroid.app.core.privilege.PrivilegedBinder
 
 class ImsResetter : Instrumentation() {
 
@@ -21,17 +20,13 @@ class ImsResetter : Instrumentation() {
             return
         }
 
-        var retries = 0
-        while (!Shizuku.pingBinder() && retries < 50) {
-            retries++
-            try {
-                Thread.sleep(100)
-            } catch (_: InterruptedException) {
-                break
-            }
-        }
-
         val result = Bundle()
+        if (!PrivilegedBinder.waitUntilReady(5_000L)) {
+            result.putBoolean(BUNDLE_RESULT, false)
+            result.putString(BUNDLE_RESULT_MSG, "Privileged UID-2000 binder (Wireless ADB / Shizuku) is not ready")
+            finish(Activity.RESULT_OK, result)
+            return
+        }
         val failure = runWithShellPermissionDelegation(TAG) {
             val subId = arguments.getInt(BUNDLE_SELECT_SIM_ID, -1)
             val sm = context.getSystemService(SubscriptionManager::class.java)
@@ -72,7 +67,7 @@ class ImsResetter : Instrumentation() {
             try {
                 val binder = ServiceManager.getService("phone")
                 if (binder != null) {
-                    val telephony = ITelephony.Stub.asInterface(ShizukuBinderWrapper(binder))
+                    val telephony = ITelephony.Stub.asInterface(PrivilegedBinder.wrap(binder))
                     for (id in subIds) {
                         try {
                             val subInfo = sm.getActiveSubscriptionInfo(id)

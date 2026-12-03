@@ -743,9 +743,86 @@
   - "Why Autoroid?" feature comparison matrix vs Tasker, Turbo IMS, and NetGuard.
   - Dedicated visual breakdowns for each navigation space (IMS & Telephony, Bank Shield, Automations, Console).
   - Detailed FAQ section answering root requirements, Pixel IMS compatibility, and battery performance.
-* Cleaned repository `.gitignore` and migrated local environment exclusion rules to `.git/info/exclude`.
+* Cleaned repository `.gitignore` and migrated local environment exclusion rules to `.git/info/exclude`.---
 
+## [v1.3.1] - Shizuku-Free Direct Settings Architecture, Engine Resiliency & Critical Bug Fixes
+* **Date:** 2026-11-01
+* **Status:** Verified (Build Successful, Release APK Signed & Scheme v3 Verified)
 
+### 1. Direct Settings.Secure / System Architecture (Shizuku-Free Bank Mode & Pointer Overlay)
+* **`PrivilegeManager.kt`**:
+  - Added direct ADB permission detection: checks `context.checkSelfPermission(WRITE_SECURE_SETTINGS)`.
+  - When granted via one-time PC execution (`adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS`), sets `PrivilegeLevel.ADB`.
+  - Survives reboots forever without needing Shizuku or PC reconnects.
+* **`AccessibilityController.kt`**:
+  - Implemented dual-path architecture: uses direct `Settings.Secure.putString` and `Settings.Secure.putInt` via `ContentResolver` when `WRITE_SECURE_SETTINGS` is held.
+  - Automatically falls back to elevated shell for Root and Shizuku.
+  - Bank Mode is now 100% functional on unrooted Android 15/16/17 devices where Shizuku is broken or unavailable.
+* **`PointerLocationHelper.kt`**:
+  - Implemented direct `Settings.System.putInt(contentResolver, "pointer_location", ...)` path when `WRITE_SECURE_SETTINGS` is granted.
+  - Toggles touch coordinate status bar overlay without requiring an active shell engine.
+* **`FeatureInfoDialog.kt`**:
+  - Updated in-app documentation under Privilege Engine with the exact one-time setup command and survival across reboots.
+
+### 2. Privilege Engine Deadlock & Timeout Protection
+* **`ShizukuEngine.kt` & `RootEngine.kt`**:
+  - Replaced synchronous sequential `stdout`/`stderr` stream reading with concurrent asynchronous readers using coroutine `async`. Eliminates Linux kernel 64 KB pipe buffer deadlocks.
+  - Added a 30-second execution timeout guard (`withTimeoutOrNull(30_000L)`) with process termination to prevent indefinite UI hangs on stalled commands.
+
+### 3. IPC & Subsystem Bug Fixes
+* **`TelephonyController.kt`**:
+  - Fixed duplicate proxy wrapping: eliminated redundant `ShizukuBinderWrapper` wrap on `SystemServiceHelper.getSystemService("isub")` and `("phone")`.
+* **`ShizukuStarterManager.kt`**:
+  - Added modern Android 15-17 TLS port detection: sequentially queries `adb.tls.port`, `service.adb.tls.port`, and legacy `service.adb.tcp.port`.
+  - Added dynamic Shizuku v13.6.0 native starter binary resolution (`${appInfo.nativeLibraryDir}/libshizuku.so`), allowing 1-tap daemon startup on Android 16/17 without needing a legacy `/sdcard/.../start.sh` script.
+  - Added modern starter executable path `/data/local/tmp/shizuku`.
+* **`AppFreezerManager.kt` & `WorkflowTriggerManager.kt`**:
+  - Added automatic unfreezing upon `ACTION_USER_PRESENT` (screen unlock), preventing apps from remaining permanently suspended when the user wakes the device.
+* **`NetCutManager.kt`**:
+  - Fixed `iptables` rule accumulation on repeated activations: cleans existing duplicate rules before inserting and iteratively removes duplicates on unblocking.
+* **`WorkflowRunner.kt` (`SmartClickText`)**:
+  - Added XML entity unescaping (`&amp;`, `&quot;`, `&lt;`, `&gt;`, `&#39;`) for robust UI node text matching.
+  - Added substring fallback matching and zero-dimension node filtering.
+  - Added automatic cleanup of temporary UI hierarchy dump files (`rm -f /data/local/tmp/autoroid_ui.xml`).
+* **`BankModeTileService.kt`**:
+  - Added `accessibilityController.refreshState()` in `onStartListening()` for real-time Quick Settings tile state accuracy.
+
+### 4. Build & Distribution
+* Bumped `versionCode = 21` and `versionName = "1.3.1"`.
+* Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
+
+---
+
+## [v1.4.0] - Built-in Wireless ADB Client & UID-2000 Binder Bridge (Shizuku-Free IMS)
+* **Date:** 2026-12-04
+* **Status:** Verified (Build Successful, Release APK Signed & Scheme v3 Verified)
+
+### 1. Built-in Android 11+ Wireless ADB Client (`core/adb`)
+* **Eliminated External Shizuku Dependency:** Added native on-device Wireless Debugging over TLS 1.3 + SPAKE2 pairing using `libadb-android` (`3.1.1`) and BouncyCastle (`bcpkix-jdk15to18` `1.81`).
+* **`AutoroidAdbConnectionManager.kt`**: Generates and persists a 2048-bit RSA keypair and self-signed X.509v3 certificate in app-private storage.
+* **`WirelessAdbManager.kt`**:
+  - Live mDNS discovery (`_adb-tls-pairing._tcp` and `_adb-tls-connect._tcp`) via Android `NsdManager`.
+  - 6-digit pairing (`pairAndConnect`) and automatic TLS reconnection (`connect` / `tryAutoConnect`) at startup and resume.
+  - Direct ADB shell execution (`AdbShellEngine.kt`) and APK stream installation (`pm install -r -d -S`) for self-updates (`UpdateManager.kt`).
+
+### 2. UID-2000 Binder Bridge (`core/adb/bridge` & `PrivilegedBinder.kt`)
+* **`AutoroidShellServer.kt`**: Lightweight UID-2000 Binder proxy daemon launched via `app_process` over Wireless ADB, forwarding arbitrary Binder transactions via `Parcel.appendFrom()` (preserving embedded `IInstrumentationWatcher` and `IBinder` handles) and exiting cleanly via `linkToDeath`.
+* **`AutoroidAdbBridgeProvider.kt` & `AdbBinderBridge.kt`**: Token- and UID-validated (`SHELL_UID` / `ROOT_UID`) `ContentProvider` handshake delivering the UID-2000 server binder to Autoroid.
+* **`AdbBinderWrapper.kt` & `PrivilegedBinder.kt`**: Unified Binder abstraction seamlessly routing `ImsController`, `ImsModifier`, `BrokerInstrumentation`, `ImsResetter`, `ImsCapabilityReader`, `ShellPermissionDelegation`, and `TelephonyController` through either Shizuku OR Autoroid's built-in Wireless ADB bridge.
+
+### 3. `PrivilegeLevel.ADB` vs `PrivilegeLevel.WIRELESS_ADB` Fixes
+* **`PrivilegeLevel.kt` & `PrivilegeManager.kt`**: Separated `WIRELESS_ADB` (full UID-2000 shell + Binder IPC) from `ADB` (`WRITE_SECURE_SETTINGS` grant only) via `hasShellAccess`.
+* **`ImsCarrierPatcherCard.kt`**: Fixed warning banner visibility so `PrivilegeLevel.ADB` (settings-only) properly surfaces the Wireless ADB / Shizuku / Root requirement instead of hiding it.
+* **`ImsController.kt`**: Fixed `clearConfig()` to fail honestly when no elevated engine is available instead of returning `Result.success`, and gated `onBoot()` on `hasShellAccess` after attempting `tryAutoConnect()`.
+* **`MainViewModel.kt`**: Updated shell-dependent guards (`refreshAll`, `runWorkflow`, `toggleAlternateSim`, `switchToSubId`, `executeCustomCommand`) to check `hasShellAccess` rather than `!= PrivilegeLevel.NONE`.
+
+### 4. Pairing & Connection UI
+* **`WirelessAdbCard.kt` & `WirelessAdbPairingDialog`**: Added built-in Wireless ADB status card in Console tab and 6-digit pairing modal with live mDNS port detection, manual port overrides, and 1-tap Developer Options shortcut (accessible from both Console and the IMS Patcher banner).
+* **`FeatureInfoDialog.kt`**: Updated Privilege Engine guide to document built-in Wireless ADB alongside Root, Shizuku, and `WRITE_SECURE_SETTINGS`.
+
+### 5. Build & Distribution
+* Bumped `versionCode = 22` and `versionName = "1.4.0"`.
+* Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
 
 
 
