@@ -824,5 +824,26 @@
 * Bumped `versionCode = 22` and `versionName = "1.4.0"`.
 * Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
 
+---
+
+## [v1.4.1] - Live Notification Pairing (`RemoteInput`) & Improved mDNS Discovery
+* **Date:** 2026-12-04
+* **Status:** Verified (Build Successful, Release APK Signed & Scheme v3 Verified)
+
+### 1. Root Cause Fix: "Pairing Port Not Found" When Leaving Settings
+* **Problem:** Android's Wireless Debugging pairing dialog stops broadcasting `_adb-tls-pairing._tcp` and invalidates the ephemeral pairing port/code the moment you leave Developer Options to switch back to Autoroid.
+* **Solution (`AdbPairingService.kt`):**
+  - Added foreground service (`foregroundServiceType="specialUse"`) with high-priority notification and inline `RemoteInput` ("Enter Pairing Code").
+  - Tapping **Notification Pairing (Recommended)** launches `AdbPairingService` and opens Developer Options immediately so the pairing popup stays open on screen while you enter the 6-digit code directly in the notification shade.
+
+### 2. Reliable Local mDNS Discovery (`LocalAdbMdns.kt` & `WirelessAdbManager.kt`)
+* Replaced `libadb-android`'s `AdbMdns` with `LocalAdbMdns` supporting Android 14+ `NsdManager.ServiceInfoCallback` and serialized legacy `resolveService`, preferring local IPv4 addresses over IPv6 link-local.
+* Added automatic fallback across resolved Wi-Fi IPv4 and `127.0.0.1` during both pairing and TLS connection.
+
+### 3. Build & Distribution
+* Bumped `versionCode = 23` and `versionName = "1.4.1"`.
+* Verified with `./gradlew assembleRelease` (Release APK signed & Scheme v3 verified).
+
+
 
 

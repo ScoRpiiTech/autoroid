@@ -8,7 +8,6 @@ import com.autoroid.app.core.adb.bridge.AdbBinderBridge
 import com.autoroid.app.core.privilege.CommandResult
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.AdbStream
-import io.github.muntashirakon.adb.android.AdbMdns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -22,7 +21,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.net.InetAddress
 
 /**
  * Manages Autoroid's built-in Android 11+ Wireless ADB (TLS 1.3 + SPAKE2) client
@@ -61,42 +59,31 @@ class WirelessAdbManager(private val context: Context) {
     private val _lastStatus = MutableStateFlow<String?>(null)
     val lastStatus: StateFlow<String?> = _lastStatus.asStateFlow()
 
-    private var connectMdns: AdbMdns? = null
-    private var pairingMdns: AdbMdns? = null
+    private var connectMdns: LocalAdbMdns? = null
+    private var pairingMdns: LocalAdbMdns? = null
 
     fun startDiscovery() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        runCatching {
-            if (connectMdns == null) {
-                connectMdns = AdbMdns(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT) { host: InetAddress?, port: Int ->
-                    if (port > 0) {
-                        _connectPort.value = port
-                        host?.hostAddress?.let { _discoveredHost.value = it }
-                    } else {
-                        _connectPort.value = null
-                    }
-                }
+        if (connectMdns == null) {
+            connectMdns = LocalAdbMdns(context, LocalAdbMdns.TYPE_CONNECT) { host, port ->
+                _connectPort.value = port
+                if (!host.isNullOrBlank()) _discoveredHost.value = host
             }
-            connectMdns?.start()
         }
-        runCatching {
-            if (pairingMdns == null) {
-                pairingMdns = AdbMdns(context, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { host: InetAddress?, port: Int ->
-                    if (port > 0) {
-                        _pairingPort.value = port
-                        host?.hostAddress?.let { _discoveredHost.value = it }
-                    } else {
-                        _pairingPort.value = null
-                    }
-                }
+        connectMdns?.start()
+
+        if (pairingMdns == null) {
+            pairingMdns = LocalAdbMdns(context, LocalAdbMdns.TYPE_PAIRING) { host, port ->
+                _pairingPort.value = port
+                if (!host.isNullOrBlank()) _discoveredHost.value = host
             }
-            pairingMdns?.start()
         }
+        pairingMdns?.start()
     }
 
     fun stopDiscovery() {
-        runCatching { connectMdns?.stop() }
-        runCatching { pairingMdns?.stop() }
+        connectMdns?.stop()
+        pairingMdns?.stop()
     }
 
     fun isConnectedAndReady(): Boolean {
@@ -132,16 +119,35 @@ class WirelessAdbManager(private val context: Context) {
                 startDiscovery()
                 val targetPairPort = pairingPortOverride ?: waitForPort(_pairingPort, 3000L)
                     ?: return@withContext Result.failure(
-                        IllegalStateException("Pairing port not found. Open 'Pair device with pairing code' in Developer Options or enter the port manually.")
+                        IllegalStateException(
+                            "Pairing port not found. Use Notification Pairing so the Wireless Debugging pairing popup stays open while entering the code."
+                        )
                     )
 
-                val targetHost = host.ifBlank { "127.0.0.1" }
-                Log.i(TAG, "Pairing with $targetHost:$targetPairPort")
-                _lastStatus.value = "Pairing on $targetHost:$targetPairPort..."
+                val primaryHost = host.ifBlank { "127.0.0.1" }
+                val candidateHosts = listOf(primaryHost, "127.0.0.1").distinct()
+                var paired = false
+                var lastPairError: Throwable? = null
 
-                val paired = manager.pair(targetHost, targetPairPort, cleanCode)
+                for (candidate in candidateHosts) {
+                    try {
+                        Log.i(TAG, "Pairing with $candidate:$targetPairPort")
+                        _lastStatus.value = "Pairing on $candidate:$targetPairPort..."
+                        if (manager.pair(candidate, targetPairPort, cleanCode)) {
+                            paired = true
+                            break
+                        }
+                    } catch (e: IOException) {
+                        lastPairError = e
+                        Log.w(TAG, "Pairing attempt on $candidate:$targetPairPort failed: ${e.message}")
+                    }
+                }
+
                 if (!paired) {
-                    return@withContext Result.failure(Exception("Pairing failed. Verify the 6-digit code and port."))
+                    val detail = lastPairError?.message?.let { " ($it)" }.orEmpty()
+                    return@withContext Result.failure(
+                        Exception("Pairing failed on port $targetPairPort$detail. Check the 6-digit code & ensure the pairing popup stayed open.")
+                    )
                 }
 
                 prefs.edit().putBoolean(KEY_IS_PAIRED, true).apply()
@@ -150,7 +156,7 @@ class WirelessAdbManager(private val context: Context) {
                 // Allow adbd a brief moment to register the newly paired key before TLS connect
                 delay(400)
 
-                val connected = connectInternal(targetHost, connectPortOverride)
+                val connected = connectInternal(primaryHost, connectPortOverride)
                 if (connected) {
                     val msg = "Paired & connected via Wireless ADB (UID 2000)"
                     _lastStatus.value = msg
@@ -241,13 +247,25 @@ class WirelessAdbManager(private val context: Context) {
             return true
         }
 
-        val targetPort = portOverride ?: _connectPort.value
-        val connected = if (targetPort != null && targetPort > 0) {
-            Log.i(TAG, "Connecting to Wireless ADB at $host:$targetPort")
-            manager.connect(host, targetPort)
-        } else {
-            Log.i(TAG, "Auto-discovering Wireless ADB via mDNS...")
-            manager.connectTls(context, 6000L)
+        val targetPort = portOverride ?: _connectPort.value ?: waitForPort(_connectPort, 3000L)
+        var connected = false
+        if (targetPort != null && targetPort > 0) {
+            val candidateHosts = listOf(host, "127.0.0.1").distinct()
+            for (candidate in candidateHosts) {
+                try {
+                    Log.i(TAG, "Connecting to Wireless ADB at $candidate:$targetPort")
+                    if (manager.connect(candidate, targetPort)) {
+                        connected = true
+                        break
+                    }
+                } catch (e: IOException) {
+                    Log.w(TAG, "Connect attempt on $candidate:$targetPort failed: ${e.message}")
+                }
+            }
+        }
+        if (!connected) {
+            Log.i(TAG, "Auto-discovering Wireless ADB via libadb mDNS fallback...")
+            connected = manager.connectTls(context, 6000L)
         }
 
         _isConnected.value = connected && manager.isConnected

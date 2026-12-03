@@ -22,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.autoroid.app.core.adb.AdbPairingService
 import com.autoroid.app.ui.theme.AmberWarn
 import com.autoroid.app.ui.theme.CardBorder
 import com.autoroid.app.ui.theme.CardSurface
@@ -330,18 +331,17 @@ fun WirelessAdbPairingDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "1. Open Developer Options -> Wireless debugging.\n" +
-                            "2. Turn ON Wireless debugging.\n" +
-                            "3. If not paired yet, tap 'Pair device with pairing code' and enter the 6-digit code below.",
+                    text = "Android closes the pairing port the moment you leave Settings. Use Notification Pairing so you can type the 6-digit code in the notification shade while keeping the Settings popup open.",
                     fontSize = 11.sp,
                     color = TextSecondary,
                     lineHeight = 16.sp
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedButton(
+                Button(
                     onClick = {
+                        AdbPairingService.start(context)
                         runCatching {
                             context.startActivity(
                                 Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
@@ -349,18 +349,33 @@ fun WirelessAdbPairingDialog(
                                 }
                             )
                         }
+                        onDismiss()
                     },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = Color.Black),
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CyberCyan),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open Developer Options", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "NOTIFICATION PAIRING (RECOMMENDED)",
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "Or enter manually (split-screen):",
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = TextSecondary
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 OutlinedTextField(
                     value = pairingCode,

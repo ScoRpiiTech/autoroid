@@ -212,8 +212,10 @@ Whenever a version tag (`v*`) is pushed:
 │       │   ├── AutoroidApp.kt               # Application entry & dependency orchestrator
 │       │   ├── core/
 │       │   │   ├── adb/
+│       │   │   │   ├── AdbPairingService.kt            # Foreground RemoteInput notification pairing service
 │       │   │   │   ├── AdbShellEngine.kt               # Built-in Wireless ADB PrivilegeEngine
 │       │   │   │   ├── AutoroidAdbConnectionManager.kt # RSA/X.509 keypair & TLS connection manager
+│       │   │   │   ├── LocalAdbMdns.kt                 # Android 11-17 mDNS discovery (ServiceInfoCallback + IPv4)
 │       │   │   │   ├── WirelessAdbManager.kt           # mDNS discovery, SPAKE2 pairing & shell streams
 │       │   │   │   ├── bridge/
 │       │   │   │   │   ├── AdbBinderBridge.kt          # Live UID-2000 binder state holder
