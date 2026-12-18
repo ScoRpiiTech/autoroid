@@ -1,6 +1,8 @@
 package com.autoroid.app.feature.workflow.runner
 
 import android.content.Context
+import android.content.Intent
+import com.autoroid.app.AutoroidApp
 import com.autoroid.app.core.privilege.PrivilegeManager
 import com.autoroid.app.feature.workflow.model.Workflow
 import com.autoroid.app.feature.workflow.model.WorkflowStep
@@ -81,7 +83,14 @@ class WorkflowRunner(
                 val res = privilegeManager.executeElevated("input tap ${step.x} ${step.y}")
                 res.isSuccess
             }
-            is WorkflowStep.SmartClickText -> smartClickText(step.targetText)
+            is WorkflowStep.SmartClickText -> smartClickTextWithRetry(step.targetText, maxAttempts = 3, retryDelayMs = 500L)
+            is WorkflowStep.WaitForText -> waitForText(step.targetText, step.timeoutMs, step.tapWhenFound)
+            is WorkflowStep.TypeText -> typeText(step.text)
+            is WorkflowStep.PressKey -> pressKey(step.keyName)
+            is WorkflowStep.BankShield -> executeBankShield(step.enable, step.durationMinutes)
+            is WorkflowStep.SwitchDataSim -> executeSwitchDataSim(step.targetSlotIndex)
+            is WorkflowStep.AppFreeze -> executeAppFreeze(step.packageName, step.freeze)
+            is WorkflowStep.NetCutToggle -> executeNetCut(step.packageName, step.block)
             is WorkflowStep.Delay -> {
                 delay(step.durationMs)
                 true
@@ -100,15 +109,87 @@ class WorkflowRunner(
     }
 
     private suspend fun launchApp(packageName: String): Boolean {
-        // Attempt clean launch using package manager's primary intent
         val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-        val cmd = if (launchIntent?.component != null) {
-            val component = launchIntent.component!!.flattenToShortString()
-            "am start -n $component"
-        } else {
-            "monkey -p $packageName -c android.intent.category.LAUNCHER 1"
+        // If we have elevated shell, use am start (works from background reliably)
+        if (privilegeManager.currentLevel.value.hasShellAccess) {
+            val cmd = if (launchIntent?.component != null) {
+                val component = launchIntent.component!!.flattenToShortString()
+                "am start -n $component"
+            } else {
+                "monkey -p $packageName -c android.intent.category.LAUNCHER 1"
+            }
+            val res = privilegeManager.executeElevated(cmd)
+            if (res.isSuccess) return true
         }
-        val res = privilegeManager.executeElevated(cmd)
+        // Fallback: direct Android startActivity (works even without shell elevation)
+        return if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching {
+                context.startActivity(launchIntent)
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+    }
+
+    private suspend fun executeBankShield(enable: Boolean, durationMinutes: Int): Boolean {
+        val controller = AutoroidApp.instance.accessibilityController
+        val res = if (enable) {
+            controller.enableBankMode(durationMinutes)
+        } else {
+            controller.disableBankMode()
+        }
+        return res.isSuccess
+    }
+
+    private suspend fun executeSwitchDataSim(targetSlotIndex: Int): Boolean {
+        val telephony = AutoroidApp.instance.telephonyController
+        telephony.refreshSimState()
+        val slots = telephony.simSlots.value
+        if (slots.isEmpty()) return false
+
+        val targetSubId = if (targetSlotIndex >= 0) {
+            slots.firstOrNull { it.slotIndex == targetSlotIndex }?.subscriptionId ?: return false
+        } else {
+            val currentSub = telephony.activeDataSubId.value
+            val alternate = slots.firstOrNull { it.subscriptionId != currentSub } ?: return false
+            alternate.subscriptionId
+        }
+        return telephony.switchToSubId(targetSubId).isSuccess
+    }
+
+    private suspend fun executeAppFreeze(packageName: String, freeze: Boolean): Boolean {
+        if (packageName.isBlank()) return false
+        val freezer = AutoroidApp.instance.appFreezerManager
+        return if (freeze) {
+            freezer.freezeApp(packageName)
+        } else {
+            freezer.unfreezeApp(packageName)
+        }
+    }
+
+    private suspend fun executeNetCut(packageName: String, block: Boolean): Boolean {
+        if (packageName.isBlank()) return false
+        val netCut = AutoroidApp.instance.netCutManager
+        return netCut.setInternetBlocked(packageName, block)
+    }
+
+    private suspend fun typeText(text: String): Boolean {
+        if (text.isEmpty()) return true
+        // Android `input text` treats %s as space; single-quote to prevent shell expansion
+        val escaped = text.replace("'", "'\\''").replace(" ", "%s")
+        val res = privilegeManager.executeElevated("input text '$escaped'")
+        return res.isSuccess
+    }
+
+    private suspend fun pressKey(keyName: String): Boolean {
+        val normalized = keyName.trim().uppercase()
+        val keyCode = when (normalized) {
+            "RECENTS" -> "KEYCODE_APP_SWITCH"
+            else -> if (normalized.startsWith("KEYCODE_")) normalized else "KEYCODE_$normalized"
+        }
+        val res = privilegeManager.executeElevated("input keyevent $keyCode")
         return res.isSuccess
     }
 
@@ -121,28 +202,58 @@ class WorkflowRunner(
             .replace("&#39;", "'")
     }
 
-    private suspend fun smartClickText(targetText: String): Boolean {
+    private suspend fun smartClickTextWithRetry(
+        targetText: String,
+        maxAttempts: Int = 3,
+        retryDelayMs: Long = 500L
+    ): Boolean {
+        repeat(maxAttempts) { attempt ->
+            val center = findTextCoordinates(targetText)
+            if (center != null) {
+                val tapRes = privilegeManager.executeElevated("input tap ${center.first} ${center.second}")
+                return tapRes.isSuccess
+            }
+            if (attempt < maxAttempts - 1) delay(retryDelayMs)
+        }
+        return false
+    }
+
+    private suspend fun waitForText(
+        targetText: String,
+        timeoutMs: Long,
+        tapWhenFound: Boolean
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(1000L)
+        while (System.currentTimeMillis() <= deadline) {
+            val center = findTextCoordinates(targetText)
+            if (center != null) {
+                return if (tapWhenFound) {
+                    privilegeManager.executeElevated("input tap ${center.first} ${center.second}").isSuccess
+                } else {
+                    true
+                }
+            }
+            delay(600L)
+        }
+        return false
+    }
+
+    private suspend fun findTextCoordinates(targetText: String): Pair<Int, Int>? {
         val tmpDumpPath = "/data/local/tmp/autoroid_ui.xml"
         try {
-            // 1. Dump UI hierarchy
             val dumpRes = privilegeManager.executeElevated("uiautomator dump $tmpDumpPath")
             if (!dumpRes.isSuccess && !dumpRes.stdout.contains("UI hierchary dumped")) {
                 privilegeManager.executeElevated("uiautomator dump /sdcard/window_dump.xml")
             }
 
-            // 2. Read dumped XML
             var xmlRes = privilegeManager.executeElevated("cat $tmpDumpPath")
             if (!xmlRes.isSuccess || xmlRes.stdout.isBlank()) {
                 xmlRes = privilegeManager.executeElevated("cat /sdcard/window_dump.xml")
             }
 
             val xml = xmlRes.stdout
-            if (xml.isBlank()) {
-                return false
-            }
+            if (xml.isBlank()) return null
 
-            // 3. Search for node with matching text or content-desc
-            // Pattern matches bounds attribute anywhere in the node tag
             val nodePattern = Pattern.compile("<node[^>]*?bounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"[^>]*?>")
             val matcher = nodePattern.matcher(xml)
 
@@ -158,21 +269,17 @@ class WorkflowRunner(
                 val x2 = matcher.group(3)?.toIntOrNull() ?: continue
                 val y2 = matcher.group(4)?.toIntOrNull() ?: continue
 
-                // Check for zero-dimension invisible nodes
                 if (x2 <= x1 || y2 <= y1) continue
 
                 val centerX = (x1 + x2) / 2
                 val centerY = (y1 + y2) / 2
 
-                // Exact match (highest priority)
                 val isExact = textAttrMatch.equals(targetText, ignoreCase = true) ||
                         descAttrMatch.equals(targetText, ignoreCase = true)
                 if (isExact) {
-                    val tapRes = privilegeManager.executeElevated("input tap $centerX $centerY")
-                    return tapRes.isSuccess
+                    return Pair(centerX, centerY)
                 }
 
-                // Substring containment match (fallback)
                 if (fallbackMatch == null) {
                     val isSubstring = textAttrMatch.contains(targetText, ignoreCase = true) ||
                             descAttrMatch.contains(targetText, ignoreCase = true)
@@ -182,14 +289,8 @@ class WorkflowRunner(
                 }
             }
 
-            if (fallbackMatch != null) {
-                val tapRes = privilegeManager.executeElevated("input tap ${fallbackMatch.first} ${fallbackMatch.second}")
-                return tapRes.isSuccess
-            }
-
-            return false
+            return fallbackMatch
         } finally {
-            // Clean up temporary UI dump files to prevent cluttering storage
             privilegeManager.executeElevated("rm -f $tmpDumpPath /sdcard/window_dump.xml")
         }
     }

@@ -17,6 +17,7 @@ class BootReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val app = context.applicationContext as? AutoroidApp
+                    app?.accessibilityController?.onBoot()
                     app?.simScheduleManager?.onBoot()
                     app?.imsController?.onBoot()
                     app?.updateManager?.checkForUpdates()

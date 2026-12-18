@@ -34,6 +34,8 @@ class MainViewModel : ViewModel() {
     val isBankModeActive: StateFlow<Boolean> = accessibilityController.isBankModeActive
     val activeServicesList: StateFlow<List<String>> = accessibilityController.activeServicesList
     val pausedServicesList: StateFlow<List<String>> = accessibilityController.pausedServicesList
+    val bankModeTimerDurationMinutes: StateFlow<Int> = accessibilityController.timerDurationMinutes
+    val bankModeTimerEndTimeMs: StateFlow<Long> = accessibilityController.timerEndTimeMs
     val simSlots: StateFlow<List<SimSlotInfo>> = telephonyController.simSlots
     val activeDataSubId: StateFlow<Int?> = telephonyController.activeDataSubId
     val simSchedule: StateFlow<com.autoroid.app.feature.telephony.schedule.model.SimSchedule> = simScheduleManager.schedule
@@ -134,9 +136,19 @@ class MainViewModel : ViewModel() {
 
     fun runWorkflow(workflow: com.autoroid.app.feature.workflow.model.Workflow) {
         viewModelScope.launch {
-            if (!privilegeLevel.value.hasShellAccess) {
-                _uiEvent.emit("⚠️ Elevation Required: Connect Wireless ADB, Shizuku, or Root to run workflows.")
+            val requiresShell = workflow.steps.any { step ->
+                step !is com.autoroid.app.feature.workflow.model.WorkflowStep.BankShield &&
+                    step !is com.autoroid.app.feature.workflow.model.WorkflowStep.LaunchApp &&
+                    step !is com.autoroid.app.feature.workflow.model.WorkflowStep.Delay
+            }
+            if (requiresShell && !privilegeLevel.value.hasShellAccess) {
+                _uiEvent.emit("Elevation Required: Connect Wireless ADB, Shizuku, or Root to run this workflow.")
                 log("Workflow ignored: No active shell elevation.")
+                return@launch
+            }
+            if (!requiresShell && privilegeLevel.value == PrivilegeLevel.NONE) {
+                _uiEvent.emit("Elevation Required: Grant WRITE_SECURE_SETTINGS, Wireless ADB, Shizuku, or Root.")
+                log("Workflow ignored: PrivilegeLevel.NONE.")
                 return@launch
             }
 
@@ -219,17 +231,48 @@ class MainViewModel : ViewModel() {
             val res = accessibilityController.toggleBankMode()
             if (res.isSuccess) {
                 if (willEnable) {
-                    _uiEvent.emit("🛡️ Bank Mode Active: $servicesCount accessibility service(s) paused for banking.")
+                    val mins = bankModeTimerDurationMinutes.value
+                    val timerNote = if (mins > 0) " Auto-restoring in ${mins}m." else " Manual restore."
+                    _uiEvent.emit("Bank Shield active: $servicesCount service(s) paused.$timerNote")
                 } else {
-                    _uiEvent.emit("✅ Restored $pausedCount accessibility service(s).")
+                    _uiEvent.emit("Restored $pausedCount accessibility service(s).")
                 }
                 log("Bank Mode updated successfully.")
             } else {
                 val err = res.stderr.ifBlank { "Exit code ${res.exitCode}" }
-                _uiEvent.emit("⚠️ Bank Mode failed: $err")
+                _uiEvent.emit("Bank Mode failed: $err")
                 log("Bank Mode failed: $err")
             }
             _isBusy.value = false
+        }
+    }
+
+    fun setBankModeTimerMinutes(minutes: Int) {
+        accessibilityController.setTimerDurationMinutes(minutes)
+        viewModelScope.launch {
+            val label = if (minutes > 0) "${minutes} min auto-disable" else "Manual restore (no timer)"
+            _uiEvent.emit("Bank Shield timer set to $label")
+            log("Bank Shield timer preference: $label")
+        }
+    }
+
+    fun extendBankModeTimer(extraMinutes: Int = 5) {
+        if (accessibilityController.extendTimer(extraMinutes)) {
+            viewModelScope.launch {
+                _uiEvent.emit("Extended Bank Shield timer by +${extraMinutes}m")
+                log("Extended Bank Shield timer by +${extraMinutes}m")
+            }
+        }
+    }
+
+    fun pinBankShieldTile() {
+        com.autoroid.app.feature.tiles.BankModeTileService.requestPinToQuickSettings(
+            AutoroidApp.instance
+        ) { msg ->
+            viewModelScope.launch {
+                _uiEvent.emit(msg)
+                log("Quick Settings Tile: $msg")
+            }
         }
     }
 

@@ -123,6 +123,7 @@ class AutoroidApp : Application() {
                 android.util.Log.w("AutoroidApp", "Privilege refresh note: ${t.message}")
             }
             try {
+                accessibilityController.onBoot()
                 accessibilityController.refreshState()
             } catch (t: Throwable) {
                 android.util.Log.w("AutoroidApp", "Accessibility refresh note: ${t.message}")

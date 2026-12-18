@@ -850,3 +850,38 @@
 
 
 
+
+---
+
+## [v1.5.0] - Minimalist Titanium & Emerald Icon, Refined Obsidian Dark UI, Timed Bank Shield & Native Workflow Steps
+* **Date:** 2026-12-18
+* **Status:** Verified (Build Successful, Release APK Signed)
+
+### 1. Minimalist Titanium & Emerald App Icon Redesign
+* Replaced the legacy launcher icon with a precision-machined brushed titanium geometric `'A'` monogram with an emerald-teal inner chevron core on deep matte obsidian (`#0B0D12`).
+* Regenerated all Android adaptive icon foregrounds (`drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher_foreground.png`), legacy rounded & circular mipmaps (`mipmap-{mdpi..xxxhdpi}`), clean obsidian background vector (`ic_launcher_background.xml`), and matching Material You monochrome silhouette (`ic_launcher_monochrome.xml`).
+
+### 2. Refined Obsidian Dark UI & Navigation Upgrade
+* **`Theme.kt` & `themes.xml`**: Overhauled palette to true OLED obsidian surfaces (`#07090D`, `#0E1218`, `#131820`), subtle titanium hairline borders (`#212936`), and softer refined teal/emerald accents (`#2DD4BF` / `#10B981`).
+* **`FloatingBottomBar.kt` & `AutoroidNavTab.kt`**: Upgraded to an animated spring-pill floating bar displaying both icon and label (`IMS`, `Shield`, `Macros`, `Console`) for the active tab with crisp Material Rounded iconography.
+* **`HomeScreen.kt`**: Refined wordmark and cleaner privilege status pill.
+
+### 3. Bank Shield Auto-Disable Timer & Top-Bar Quick Switch
+* **`AccessibilityController.kt` & `BankModeTimerReceiver.kt`**:
+  - Added persisted auto-disable timer presets (`2m`, `5m`, `10m`, `15m`, `30m`, `Manual`, default `5m`).
+  - Arms exact `AlarmManager.setExactAndAllowWhileIdle()` alarms to automatically restore paused accessibility services even in background/Doze, with reboot recovery in `BootReceiver.kt`.
+  - Posts an ongoing chronometer countdown notification with **`+5 Min`** and **`Restore Now`** quick actions, plus a confirmation notification on auto-restore.
+* **`BankModeTileService.kt`**:
+  - Displays live remaining countdown directly in Android's top Quick Settings tile subtitle (e.g., `Protected • 4m left`).
+  - Added 1-tap **`requestPinToQuickSettings()`** using Android 13+ `StatusBarManager.requestAddTileService()`.
+* **`ShieldScreenView.kt`**:
+  - Added live circular countdown progress ring (`MM:SS` ticking every second), duration preset chips, `+5m` extend button, and a 1-tap **Pin Tile** card for the Android top bar.
+
+### 4. Native Autoroid Workflow Steps & Smart UI Polling
+* **`WorkflowStep.kt` & `WorkflowRunner.kt`**:
+  - Added native system steps: `BankShield` (engage with timer / restore), `SwitchDataSim` (slot 1, slot 2, or alternate), `AppFreeze` (freeze / unfreeze), `NetCutToggle` (block / allow internet), `WaitForText` (smart UI polling with configurable timeout & optional tap), `TypeText`, and `PressKey`.
+  - Upgraded `SmartClickText` with automatic 3-attempt retry polling and added `startActivity` fallback in `LaunchApp` so Bank Shield + Launch App workflows work even with `WRITE_SECURE_SETTINGS` only.
+* **`WorkflowEditorDialog.kt`**: Added UI builders for all new steps plus up/down step reordering buttons.
+
+### 5. Version Bump
+* **`app/build.gradle.kts`**: Bumped `versionCode = 24` and `versionName = "1.5.0"`.

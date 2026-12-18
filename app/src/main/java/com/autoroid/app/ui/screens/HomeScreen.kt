@@ -94,6 +94,8 @@ fun HomeScreen(
     val isBankModeActive by viewModel.isBankModeActive.collectAsState()
     val activeServices by viewModel.activeServicesList.collectAsState()
     val pausedServices by viewModel.pausedServicesList.collectAsState()
+    val bankModeTimerDurationMinutes by viewModel.bankModeTimerDurationMinutes.collectAsState()
+    val bankModeTimerEndTimeMs by viewModel.bankModeTimerEndTimeMs.collectAsState()
     val simSlots by viewModel.simSlots.collectAsState()
     val activeDataSubId by viewModel.activeDataSubId.collectAsState()
     val simSchedule by viewModel.simSchedule.collectAsState()
@@ -169,11 +171,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.Start
                     ) {
                         Text(
-                            text = "AUTOROID",
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 2.sp,
-                            fontSize = 18.sp,
-                            color = CyberCyan
+                            text = "Autoroid",
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            fontSize = 20.sp,
+                            color = TextPrimary
                         )
                         Spacer(modifier = Modifier.width(10.dp))
 
@@ -181,7 +183,7 @@ fun HomeScreen(
                         Surface(
                             color = privilegeColor.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, privilegeColor.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.dp, privilegeColor.copy(alpha = 0.35f)),
                             modifier = Modifier.clickable {
                                 if (!privilegeLevel.hasShellAccess) {
                                     showWirelessAdbDialog = true
@@ -191,7 +193,7 @@ fun HomeScreen(
                             }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -200,11 +202,11 @@ fun HomeScreen(
                                         .clip(CircleShape)
                                         .background(privilegeColor)
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = privilegeLevel.name,
+                                    text = privilegeLevel.name.replace("_", " "),
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace,
                                     color = privilegeColor
                                 )
@@ -333,6 +335,11 @@ fun HomeScreen(
                                 isActive = isBankModeActive,
                                 activeServices = activeServices,
                                 pausedServices = pausedServices,
+                                timerDurationMinutes = bankModeTimerDurationMinutes,
+                                timerEndTimeMs = bankModeTimerEndTimeMs,
+                                onSetTimerDuration = { viewModel.setBankModeTimerMinutes(it) },
+                                onExtendTimer = { viewModel.extendBankModeTimer(it) },
+                                onPinQuickTile = { viewModel.pinBankShieldTile() },
                                 frozenApps = frozenApps,
                                 isFreezerBusy = isFreezerBusy,
                                 onFreezeApp = { viewModel.freezeApp(it) },

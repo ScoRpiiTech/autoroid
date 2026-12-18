@@ -1,6 +1,6 @@
 # Autoroid - Project Architecture & Technical Context
 
-> **Last Updated:** 2026-12-04  
+> **Last Updated:** 2026-12-18  
 > **Package ID:** `com.autoroid.app`  
 > **Target Android Version:** Android 15 / 16 / 17 (`compileSdk = 36`, `targetSdk = 36`, `minSdk = 29`)  
 > **Distribution Model:** Self-hosted / Power User Automations (Not bound by Google Play sandbox restrictions)
@@ -24,7 +24,7 @@
 | **Language & Runtime** | Kotlin 2.0.20 + Java 17/19 (`/Library/Java/JavaVirtualMachines/jdk-19.jdk/Contents/Home`) |
 | **Native Toolchain** | C++17, Android NDK `27.0.12077973`, CMake `3.22.1` |
 | **Android Build** | Android Gradle Plugin `8.6.0`, Gradle `8.10` |
-| **UI Framework** | Jetpack Compose Material 3 Dark theme (Cyber Cyan `#00E5FF`, Neon Green `#2EE59D`) |
+| **UI Framework** | Jetpack Compose Material 3 Refined Obsidian Dark theme (OLED Obsidian `#07090D`, Titanium Teal `#2DD4BF`, Precision Emerald `#10B981`, labeled floating bottom bar pills) |
 | **Elevation Backends** | Built-in Wireless ADB (`libadb-android:3.1.1` + `bcpkix-jdk15to18:1.81` + UID-2000 `AutoroidShellServer`), `rikka.shizuku:api/provider:13.1.5`, KernelSU/APatch/Magisk `su`, Direct `WRITE_SECURE_SETTINGS` |
 | **Signing** | Dynamic release signing via gitignored `keystore.properties` / CI secrets (`RELEASE_KEYSTORE_BASE64`) |
 
@@ -71,14 +71,14 @@ Whenever a version tag (`v*`) is pushed:
 * **`NativeEngine.kt`**: JNI bridge loading `autoroid_native`.
 
 ### C. System Controllers (`app/src/main/java/com/autoroid/app/feature`)
-1. **Bank Mode (`feature/accessibility/AccessibilityController.kt`)**:
+1. **Bank Mode (`feature/accessibility/AccessibilityController.kt` & `BankModeTimerReceiver.kt`)**:
    - **Problem:** Banking apps detect running accessibility services and block logins.
-   - **Engaged State Machine:** Distinguishes between "All Clear" (0 services enabled, already safe), "Vulnerable" (running services detected), and "Protected" (services paused by Autoroid).
+   - **Engaged State Machine & Auto-Disable Timer:** Distinguishes between "All Clear", "Services Exposed", and "Shield Engaged". Supports configurable auto-disable presets (`2m`, `5m`, `10m`, `15m`, `30m`, `Manual`), live circular countdown ring, `+5m` extend action, exact `AlarmManager` auto-restore (`BankModeTimerReceiver`), boot recovery, and an ongoing countdown notification with `+5 Min` and `Restore Now` quick actions.
    - **Dual-Path Solution:**
      - *Direct API (Shizuku-Free):* If `WRITE_SECURE_SETTINGS` is held (granted once via `adb shell pm grant com.autoroid.app android.permission.WRITE_SECURE_SETTINGS`), writes directly via `ContentResolver` to `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` and `accessibility_enabled`. Survives reboots permanently!
-     - *Elevated Shell:* Falls back to `settings put secure ...` via Root or Shizuku when available.
-   - **Restoration:** One-tap restore rewires the exact list of previous services back into Android settings and sets `accessibility_enabled 1`.
-   - **Quick Settings Tile (`BankModeTileService.kt`):** Dynamic tile updated on `onStartListening` with live state refresh.
+     - *Elevated Shell:* Falls back to `settings put secure ...` via Root, Shizuku, or built-in Wireless ADB when available.
+   - **Restoration:** One-tap or timer-triggered restore rewires the exact list of previous services back into Android settings and sets `accessibility_enabled 1`.
+   - **Quick Settings Tile (`BankModeTileService.kt`):** Dynamic top-bar tile displaying live remaining timer (`Protected • 4m left`), plus 1-tap in-app **Pin Tile** via Android 13+ `StatusBarManager.requestAddTileService()`.
 2. **Dual-SIM Data Switcher (`feature/telephony/TelephonyController.kt`)**:
    - Supports Physical SIM + Physical SIM, and Physical SIM + **eSIM** (`info.isEmbedded`).
    - Resolves active data SIM via `SubscriptionManager.getDefaultDataSubscriptionId()`, `Settings.Global.multi_sim_data_call`, and elevated `dumpsys telephony.registry`.
@@ -113,12 +113,8 @@ Whenever a version tag (`v*`) is pushed:
 
 ### D. Dynamic Workflow Engine (`app/src/main/java/com/autoroid/app/feature/workflow`)
 1. **Step Types (`model/WorkflowStep.kt`)**:
-   - `LaunchApp(packageName, appLabel)`: Elevated `am start -n <component>` or launcher intent.
-   - `SmartClickText(targetText)`: Dumps UI with `uiautomator dump`, parses XML bounds `[x1,y1][x2,y2]` for matching text/content-desc, calculates midpoint, and runs `input tap X Y`.
-   - `TapCoordinate(x, y, note)`: Direct screen tap injection (`input tap x y`).
-   - `Delay(durationMs)`: Coroutine delay for UI painting.
-   - `Swipe(startX, startY, endX, endY, durationMs)`: Gestural inputs.
-   - `ShellCommand(command)`: Arbitrary elevated shell scripts.
+   - **Native Autoroid System Steps:** `BankShield(enable, durationMinutes)`, `SwitchDataSim(targetSlotIndex)`, `AppFreeze(packageName, freeze)`, `NetCutToggle(packageName, block)`.
+   - **UI & App Automation Steps:** `LaunchApp(packageName, appLabel)` (elevated `am start` with `startActivity` fallback), `WaitForText(targetText, timeoutMs, tapWhenFound)` (smart UI polling), `SmartClickText(targetText)` (auto-retrying XML bounds parser + `input tap`), `TypeText(text)`, `PressKey(keyName)`, `TapCoordinate(x, y, note)`, `Delay(durationMs)`, `Swipe(startX, startY, endX, endY, durationMs)`, `ShellCommand(command)`.
 2. **Smart Event Triggers (`trigger/WorkflowTrigger.kt` & `trigger/WorkflowTriggerManager.kt`)**:
    - Background event monitor listening for battery charger connect/disconnect, screen unlocked/off, battery $\le$ 20%, and Wi-Fi network association.
    - Dispatches matching macros directly into `WorkflowRunner.executeWorkflow()` without manual triggers.
@@ -237,7 +233,8 @@ Whenever a version tag (`v*`) is pushed:
 │       │   │       └── PrivilegeManager.kt  # Dynamic dispatcher
 │       │   ├── feature/
 │       │   │   ├── accessibility/
-│       │   │   │   └── AccessibilityController.kt # Bank Mode
+│       │   │   │   ├── AccessibilityController.kt # Bank Mode & auto-disable timer
+│       │   │   │   └── BankModeTimerReceiver.kt   # Wakeful AlarmManager & notification actions receiver
 │       │   │   ├── freezer/
 │       │   │   │   ├── AppFreezerManager.kt       # Elevated pm suspend & am force-stop coordinator
 │       │   │   │   ├── model/

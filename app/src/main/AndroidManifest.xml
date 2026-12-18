@@ -93,9 +93,13 @@
             android:enabled="true"
             android:exported="true" />
 
-        <!-- Receivers for Scheduled SIM Switcher -->
+        <!-- Receivers for Scheduled SIM Switcher & Bank Shield Timer -->
         <receiver
             android:name=".feature.telephony.schedule.receiver.SimScheduleReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".feature.accessibility.BankModeTimerReceiver"
             android:exported="false" />
 
         <receiver

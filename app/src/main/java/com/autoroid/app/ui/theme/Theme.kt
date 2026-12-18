@@ -6,53 +6,54 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-val CyberCyan = Color(0xFF00E5FF)
-val ElectricBlue = Color(0xFF00A3FF)
-val NeonGreen = Color(0xFF2EE59D)
-val NeonPurple = Color(0xFFA855F7)
-val NeonRed = Color(0xFFFF5252)
-val AmberWarn = Color(0xFFFFB300)
+// Refined Obsidian Dark & Titanium-Emerald Palette
+val CyberCyan = Color(0xFF2DD4BF)      // Soft refined teal accent
+val ElectricBlue = Color(0xFF38BDF8)   // Clean sky-slate secondary
+val NeonGreen = Color(0xFF10B981)      // Precision emerald accent
+val NeonPurple = Color(0xFFA78BFA)     // Muted lavender accent
+val NeonRed = Color(0xFFEF4444)        // Crisp crimson alert
+val AmberWarn = Color(0xFFF59E0B)      // Refined warm amber
 
-val DeepBackground = Color(0xFF0A0D14)
-val DarkSurface = Color(0xFF121722)
-val CardSurface = Color(0xFF181F2C)
-val CardBorder = Color(0xFF263043)
-val GlassSurface = Color(0xCC161E2E)
-val GlassBorder = Color(0x4000E5FF)
-val GlassCardBorder = Color(0x332EE59D)
+val DeepBackground = Color(0xFF07090D) // True OLED obsidian base
+val DarkSurface = Color(0xFF0E1218)    // Elevated matte slate
+val CardSurface = Color(0xFF131820)    // Clean obsidian card surface
+val CardBorder = Color(0xFF212936)     // Subtle titanium hairline border
+val GlassSurface = Color(0xD910151D)   // Translucent obsidian glass
+val GlassBorder = Color(0x3334D399)    // Delicate emerald-titanium sheen
+val GlassCardBorder = Color(0x2E10B981)
 
-val TextPrimary = Color(0xFFF1F5F9)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
+val TextPrimary = Color(0xFFF8FAFC)    // Crisp titanium white
+val TextSecondary = Color(0xFF94A3B8)  // Balanced slate grey
+val TextMuted = Color(0xFF64748B)      // Subtle muted label
 
-// Gradients
+// Refined Gradients
 val CyberCyanGradient = Brush.horizontalGradient(
-    listOf(CyberCyan, ElectricBlue)
-)
-
-val NeonGreenGradient = Brush.horizontalGradient(
     listOf(NeonGreen, CyberCyan)
 )
 
+val NeonGreenGradient = Brush.horizontalGradient(
+    listOf(Color(0xFF059669), NeonGreen)
+)
+
 val PurpleCyanGradient = Brush.horizontalGradient(
-    listOf(NeonPurple, CyberCyan)
+    listOf(ElectricBlue, CyberCyan)
 )
 
 val CardGlassGradient = Brush.verticalGradient(
-    listOf(Color(0xFF1A2232), Color(0xFF121722))
+    listOf(Color(0xFF161C26), Color(0xFF10151C))
 )
 
 val FloatingBarGradient = Brush.verticalGradient(
-    listOf(Color(0xE6131A26), Color(0xF20B0F17))
+    listOf(Color(0xF0151B24), Color(0xFA0C1017))
 )
 
 private val DarkColorScheme = darkColorScheme(
     primary = CyberCyan,
-    onPrimary = Color.Black,
+    onPrimary = Color(0xFF041311),
     secondary = NeonGreen,
-    onSecondary = Color.Black,
-    tertiary = NeonPurple,
-    onTertiary = Color.White,
+    onSecondary = Color(0xFF041311),
+    tertiary = ElectricBlue,
+    onTertiary = Color(0xFF04101A),
     error = NeonRed,
     onError = Color.White,
     background = DeepBackground,
@@ -71,4 +72,3 @@ fun AutoroidTheme(content: @Composable () -> Unit) {
         content = content
     )
 }
-

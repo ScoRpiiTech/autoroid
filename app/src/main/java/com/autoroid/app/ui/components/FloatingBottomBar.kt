@@ -1,23 +1,27 @@
 package com.autoroid.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -34,12 +38,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autoroid.app.ui.navigation.AutoroidNavTab
+import com.autoroid.app.ui.theme.CardBorder
 import com.autoroid.app.ui.theme.CyberCyan
 import com.autoroid.app.ui.theme.FloatingBarGradient
-import com.autoroid.app.ui.theme.GlassBorder
 import com.autoroid.app.ui.theme.NeonGreen
 import com.autoroid.app.ui.theme.TextMuted
-import com.autoroid.app.ui.theme.TextPrimary
 
 @Composable
 fun FloatingBottomBar(
@@ -57,78 +60,83 @@ fun FloatingBottomBar(
         Surface(
             modifier = Modifier
                 .shadow(
-                    elevation = 20.dp,
-                    shape = RoundedCornerShape(26.dp),
-                    spotColor = CyberCyan.copy(alpha = 0.25f),
+                    elevation = 24.dp,
+                    shape = RoundedCornerShape(28.dp),
+                    spotColor = Color.Black.copy(alpha = 0.65f),
                     ambientColor = Color.Black
                 )
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .border(
                     width = 1.dp,
-                    color = GlassBorder.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(26.dp)
+                    color = CardBorder.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(28.dp)
                 ),
             color = Color.Transparent,
-            shape = RoundedCornerShape(26.dp)
+            shape = RoundedCornerShape(28.dp)
         ) {
             Row(
                 modifier = Modifier
                     .background(FloatingBarGradient)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AutoroidNavTab.values().forEach { tab ->
+                AutoroidNavTab.entries.forEach { tab ->
                     val isSelected = tab == currentTab
                     val interactionSource = remember { MutableInteractionSource() }
 
-                    val iconTint by animateColorAsState(
+                    val contentColor by animateColorAsState(
                         targetValue = if (isSelected) CyberCyan else TextMuted,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         label = "tabTint"
                     )
 
-                    val bubbleColor by animateColorAsState(
-                        targetValue = if (isSelected) CyberCyan.copy(alpha = 0.15f) else Color.Transparent,
+                    val pillBg by animateColorAsState(
+                        targetValue = if (isSelected) NeonGreen.copy(alpha = 0.14f) else Color.Transparent,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "bubbleColor"
+                        label = "pillBg"
                     )
 
-                    val pillWidth by animateDpAsState(
-                        targetValue = if (isSelected) 84.dp else 56.dp,
+                    val pillBorder by animateColorAsState(
+                        targetValue = if (isSelected) NeonGreen.copy(alpha = 0.35f) else Color.Transparent,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "pillWidth"
+                        label = "pillBorder"
                     )
 
-                    Box(
+                    Row(
                         modifier = Modifier
                             .height(44.dp)
-                            .size(width = pillWidth, height = 44.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(bubbleColor)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(22.dp))
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null
-                            ) { onTabSelected(tab) },
-                        contentAlignment = Alignment.Center
+                            ) { onTabSelected(tab) }
+                            .padding(horizontal = if (isSelected) 16.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.title,
+                            tint = contentColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = isSelected,
+                            enter = fadeIn() + expandHorizontally(),
+                            exit = fadeOut() + shrinkHorizontally()
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.title,
-                                tint = iconTint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 3.dp)
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(NeonGreen)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(7.dp))
+                                Text(
+                                    text = tab.shortLabel,
+                                    color = contentColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.2.sp,
+                                    maxLines = 1
                                 )
                             }
                         }

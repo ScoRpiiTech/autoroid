@@ -1,35 +1,40 @@
 package com.autoroid.app.ui.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SettingsCell
-import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.rounded.AutoAwesomeMotion
+import androidx.compose.material.icons.rounded.CellTower
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class AutoroidNavTab(
     val title: String,
+    val shortLabel: String,
     val icon: ImageVector,
     val subtitle: String
 ) {
     IMS(
         title = "IMS & Telephony",
-        icon = Icons.Default.SettingsCell,
+        shortLabel = "IMS",
+        icon = Icons.Rounded.CellTower,
         subtitle = "VoLTE, VoWiFi, 5G & SIM Data"
     ),
     SHIELD(
         title = "Bank Shield",
-        icon = Icons.Default.Security,
-        subtitle = "Anti-Detection Accessibility Protection"
+        shortLabel = "Shield",
+        icon = Icons.Rounded.Shield,
+        subtitle = "Timed Accessibility Protection & Firewall"
     ),
     WORKFLOWS(
         title = "Automations",
-        icon = Icons.Default.PlayArrow,
-        subtitle = "Dynamic Macros & Screen Inspector"
+        shortLabel = "Macros",
+        icon = Icons.Rounded.AutoAwesomeMotion,
+        subtitle = "Elevated Workflows & Smart Triggers"
     ),
     TERMINAL(
         title = "Console",
-        icon = Icons.Default.Terminal,
-        subtitle = "Elevated Power Shell & Diagnostic Logs"
+        shortLabel = "Console",
+        icon = Icons.Rounded.Terminal,
+        subtitle = "Wireless ADB, Shizuku & Power Shell"
     )
 }
