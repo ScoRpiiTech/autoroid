@@ -24,7 +24,7 @@
 | **Language & Runtime** | Kotlin 2.0.20 + Java 17/19 (`/Library/Java/JavaVirtualMachines/jdk-19.jdk/Contents/Home`) |
 | **Native Toolchain** | C++17, Android NDK `27.0.12077973`, CMake `3.22.1` |
 | **Android Build** | Android Gradle Plugin `8.6.0`, Gradle `8.10` |
-| **UI Framework** | Jetpack Compose Material 3 Refined Obsidian Dark theme (OLED Obsidian `#07090D`, Titanium Teal `#2DD4BF`, Precision Emerald `#10B981`, labeled floating bottom bar pills) |
+| **UI Framework** | Jetpack Compose Material 3 Refined Obsidian Dark theme (OLED Obsidian `#07090D`, Titanium Teal `#2DD4BF`, Precision Emerald `#10B981`, fluid sliding frosted-glass bottom bar with live status dots) |
 | **Elevation Backends** | Built-in Wireless ADB (`libadb-android:3.1.1` + `bcpkix-jdk15to18:1.81` + UID-2000 `AutoroidShellServer`), `rikka.shizuku:api/provider:13.1.5`, KernelSU/APatch/Magisk `su`, Direct `WRITE_SECURE_SETTINGS` |
 | **Signing** | Dynamic release signing via gitignored `keystore.properties` / CI secrets (`RELEASE_KEYSTORE_BASE64`) |
 

@@ -885,3 +885,18 @@
 
 ### 5. Version Bump
 * **`app/build.gradle.kts`**: Bumped `versionCode = 24` and `versionName = "1.5.0"`.
+
+---
+
+## [v1.5.1] - Fluid Sliding Glass Pill Tab Bar & Live Status Dots
+* **Date:** 2026-12-18
+* **Status:** Verified (Build Successful, Release APK Signed)
+
+### 1. Fluid Sliding Glass Pill Navigation Bar (`FloatingBottomBar.kt`)
+* Upgraded the bottom bar to a full-width frosted obsidian glass capsule (`30.dp` corners) with a top-lit specular glass highlight border.
+* Implemented a single shared **fluid spring-gliding indicator pill** (`BoxWithConstraints` + `animateDpAsState` spring physics) with an emerald-teal glass fill and subtle centered top accent beam that glides smoothly between tabs.
+* Added always-readable stacked labels (`IMS`, `Shield`, `Macros`, `Console`), subtle active icon scale bounce, and crisp micro-haptic feedback on tab switch.
+* Added **live pulsing status dots** on the `Shield` tab (when Bank Shield is engaged) and `Console` tab (when elevated ADB/Shizuku/Root shell is active).
+
+### 2. Version Bump
+* **`app/build.gradle.kts`**: Bumped `versionCode = 25` and `versionName = "1.5.1"`.

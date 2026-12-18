@@ -266,7 +266,9 @@ fun HomeScreen(
         bottomBar = {
             FloatingBottomBar(
                 currentTab = currentTab,
-                onTabSelected = { currentTab = it }
+                onTabSelected = { currentTab = it },
+                isBankModeActive = isBankModeActive,
+                isElevatedActive = privilegeLevel.hasShellAccess
             )
         },
         containerColor = DeepBackground
